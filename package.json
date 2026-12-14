@@ -1,1 +1,46 @@
-{"build":{"appId":"jp.muse.mdeitor","files":["main.js","preload.js","index.html","renderer.bundle.js","renderer.bundle.css","package.json"],"portable":{"artifactName":"MDEditor-portable.exe"},"productName":"MDEditor","win":{"target":"portable"}},"dependencies":{},"description":"MD Editor (Markdown / Marp / Mermaid) desktop app","devDependencies":{"@codemirror/lang-markdown":"^6.5.0","@codemirror/language-data":"^6.5.2","@codemirror/search":"^6.5.0","@codemirror/state":"^6.0.0","@codemirror/view":"^6.0.0","@marp-team/marp-core":"^4.0.0","codemirror":"^6.0.2","dompurify":"^3.2.0","electron":"45.7.0","electron-builder":"^26.18.0","esbuild":"^0.25.0","highlight.js":"^11.11.1","markdown-it":"^14.1.0","markdown-it-task-lists":"^2.1.1","mermaid":"^12.4.1"},"main":"main.js","name":"md-editor-exe","scripts":{"bundle":"esbuild src/renderer.js --bundle --platform=browser --format=iife --outfile=renderer.bundle.js","dist":"electron-builder --win portable"},"version":"1.0.0"}
+{
+  "build": {
+    "appId": "jp.muse.mdeitor",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "renderer.bundle.js",
+      "renderer.bundle.css",
+      "package.json"
+    ],
+    "portable": {
+      "artifactName": "MDEditor-portable.exe"
+    },
+    "productName": "MDEditor",
+    "win": {
+      "target": "portable"
+    }
+  },
+  "dependencies": {},
+  "description": "MD Editor (Markdown / Marp / Mermaid) desktop app",
+  "devDependencies": {
+    "@codemirror/lang-markdown": "^6.5.0",
+    "@codemirror/language-data": "^6.5.2",
+    "@codemirror/search": "^6.5.0",
+    "@codemirror/state": "^6.0.0",
+    "@codemirror/view": "^6.0.0",
+    "@marp-team/marp-core": "^4.0.0",
+    "codemirror": "^6.0.2",
+    "dompurify": "^3.2.0",
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.25.0",
+    "highlight.js": "^11.11.1",
+    "markdown-it": "^14.1.0",
+    "markdown-it-task-lists": "^2.1.1",
+    "mermaid": "^12.4.1"
+  },
+  "main": "main.js",
+  "name": "md-editor-exe",
+  "scripts": {
+    "bundle": "esbuild src/renderer.js --bundle --platform=browser --format=iife --outfile=renderer.bundle.js",
+    "dist": "electron-builder --win portable"
+  },
+  "version": "1.1.0"
+}

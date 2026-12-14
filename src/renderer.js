@@ -286,6 +286,22 @@ function hydrateMermaid(container, blocks) {
   });
 }
 
+/* ================= preview images (relative src -> file:// of the linked doc) ================= */
+const defaultImageRule = md.renderer.rules.image.bind(md.renderer.rules);
+md.renderer.rules.image = (tokens, idx, options, env, self) => {
+  tokens[idx].attrSet('data-imgsrc', tokens[idx].attrGet('src') || '');
+  return defaultImageRule(tokens, idx, options, env, self);
+};
+function fixupImages(container, doc) {
+  container.querySelectorAll('img').forEach((img) => {
+    const raw = img.getAttribute('data-imgsrc') || img.getAttribute('src') || '';
+    if (!raw || /^(https?:|data:|blob:|file:)/i.test(raw)) return;
+    if (!doc || !doc.file_path) return;
+    const dir = doc.file_path.replace(/\\/g, '/').replace(/\/[^/]*$/, '');
+    img.src = encodeURI('file:///' + dir + '/' + raw.replace(/^\.\//, ''));
+  });
+}
+
 /* ================= render: document ================= */
 function renderDocument(doc) {
   const env = { mermaidBlocks: [] };
@@ -293,6 +309,7 @@ function renderDocument(doc) {
   const clean = DOMPurify.sanitize(rawHtml);
   const preview = $('preview');
   preview.innerHTML = clean;
+  fixupImages(preview, doc);
   hydrateMermaid(preview, env.mermaidBlocks);
   currentSlides = [];
   currentDeckCss = '';
@@ -317,6 +334,7 @@ function renderMarp(doc) {
     (_m, i) => `<div class="mermaid-block" data-idx="${i}"><div class="mmd-loading">図を描画中...</div></div>`);
   const preview = $('preview');
   preview.innerHTML = '<style>' + css + '</style>' + deckHtml;
+  fixupImages(preview, doc);
   hydrateMermaid(preview, blocks);
   applyMarpZoom();
 }
@@ -356,6 +374,7 @@ function render() {
   } else {
     renderDocument(doc);
   }
+  updateStats();
 }
 
 function layoutSegPill() {
@@ -393,7 +412,10 @@ function createEditor(initialBody) {
               scheduleSave();
             }
           }
-          if (u.selectionSet && $('chk-sync').checked) syncFromCursor();
+          if (u.selectionSet) {
+            updateStats();
+            if ($('chk-sync').checked) syncFromCursor();
+          }
         })
       ]
     }),
@@ -439,7 +461,8 @@ function refreshDocList() {
     el.className = 'doc-item' + (d.id === activeId ? ' active' : '');
     const t = document.createElement('div');
     t.className = 't';
-    t.textContent = d.title || '無題';
+    t.textContent = (d.title || '無題') + (d.file_path ? ' ●' : '');
+    if (d.file_path) t.title = d.file_path;
     const dt = document.createElement('div');
     dt.className = 'd';
     dt.textContent = new Date(d.updated_at).toLocaleString('ja-JP');
@@ -462,10 +485,14 @@ function selectDoc(id) {
   refreshDocList();
   render();
   scheduleSave();
+  if (doc && staleDocIds.has(doc.id)) {
+    staleDocIds.delete(doc.id);
+    promptExternalChange(doc);
+  }
 }
 
-function newDoc(title, body) {
-  const doc = { id: uid(), title, body, mode_override: 'auto', updated_at: Date.now() };
+function newDoc(title, body, filePath) {
+  const doc = { id: uid(), title, body, mode_override: 'auto', updated_at: Date.now(), file_path: filePath || null, temp_images: [] };
   docs.push(doc);
   selectDoc(doc.id);
   return doc;
@@ -604,6 +631,7 @@ $('btn-del').addEventListener('click', () => {
   const d = activeDoc();
   if (!d) return;
   if (!confirm('「' + (d.title || '無題') + '」を削除しますか？')) return;
+  if (d.file_path) window.api.watchClear({ path: d.file_path });
   docs = docs.filter((x) => x.id !== d.id);
   if (docs.length === 0) newDoc('無題', '');
   else selectDoc(docs[0].id);
@@ -638,7 +666,8 @@ $('btn-import').addEventListener('click', async () => {
   const files = await window.api.openMd();
   files.forEach((f) => {
     const title = f.name.replace(/\.(md|markdown|txt)$/i, '');
-    docs.push({ id: uid(), title, body: f.body, mode_override: 'auto', updated_at: Date.now() });
+    docs.push({ id: uid(), title, body: f.body, mode_override: 'auto', updated_at: Date.now(), file_path: f.path || null, temp_images: [] });
+    if (f.path) window.api.watchSet({ path: f.path, content: f.body });
   });
   if (files.length) selectDoc(docs[docs.length - 1].id);
   scheduleSave();
@@ -646,12 +675,15 @@ $('btn-import').addEventListener('click', async () => {
 $('btn-export-md').addEventListener('click', async () => {
   const d = activeDoc();
   if (!d) return;
-  const ok = await window.api.saveFile({
+  const savedPath = await window.api.saveFile({
     defaultName: (d.title || 'document') + '.md',
     content: d.body,
     filters: [{ name: 'Markdown', extensions: ['md'] }]
   });
-  if (ok) showToast('Markdownファイルを保存しました');
+  if (savedPath) {
+    showToast('Markdownファイルを保存しました');
+    if (savedPath !== d.file_path) await linkDoc(d, savedPath);
+  }
 });
 $('btn-export-html').addEventListener('click', async () => {
   const d = activeDoc();
@@ -689,17 +721,145 @@ $('sample-doc').addEventListener('click', () => newDoc('文書サンプル', SAM
 $('sample-marp').addEventListener('click', () => newDoc('Marpサンプル', SAMPLE_MARP));
 $('sample-blank').addEventListener('click', () => newDoc('無題', ''));
 
-/* drag & drop .md */
+/* drag & drop .md / images */
 window.addEventListener('dragover', (e) => e.preventDefault());
 window.addEventListener('drop', async (e) => {
   e.preventDefault();
-  const files = Array.from(e.dataTransfer.files || []).filter((f) => /\.(md|markdown|txt)$/i.test(f.name));
-  for (const f of files) {
+  const all = Array.from(e.dataTransfer.files || []);
+  const mdFiles = all.filter((f) => /\.(md|markdown|txt)$/i.test(f.name));
+  const imgFiles = all.filter((f) => /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.name));
+  for (const f of mdFiles) {
     const text = await f.text();
-    docs.push({ id: uid(), title: f.name.replace(/\.(md|markdown|txt)$/i, ''), body: text, mode_override: 'auto', updated_at: Date.now() });
+    docs.push({ id: uid(), title: f.name.replace(/\.(md|markdown|txt)$/i, ''), body: text, mode_override: 'auto', updated_at: Date.now(), file_path: f.path || null, temp_images: [] });
+    if (f.path) window.api.watchSet({ path: f.path, content: text });
   }
-  if (files.length) { selectDoc(docs[docs.length - 1].id); scheduleSave(); }
+  if (mdFiles.length) { selectDoc(docs[docs.length - 1].id); scheduleSave(); }
+  for (const f of imgFiles) await insertImageFile(f);
 });
+
+/* ================= file linking / Ctrl+S / external changes / images / stats ================= */
+const staleDocIds = new Set();
+
+function showChoice(msg, labels) {
+  return new Promise((resolve) => {
+    $('choice-msg').textContent = msg;
+    const box = $('choice-btns');
+    box.innerHTML = '';
+    labels.forEach((label, i) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      if (i === 0) b.className = 'primary';
+      b.addEventListener('click', () => { $('choice').classList.add('hidden'); resolve(i); });
+      box.appendChild(b);
+    });
+    $('choice').classList.remove('hidden');
+  });
+}
+
+async function linkDoc(doc, filePath) {
+  doc.file_path = filePath;
+  if (doc.temp_images && doc.temp_images.length) {
+    const items = doc.temp_images.filter((t) => doc.body.includes(t.url));
+    if (items.length) {
+      const map = await window.api.moveTempImages({ docPath: filePath, items });
+      items.forEach((t) => { if (map[t.abs]) doc.body = doc.body.split(t.url).join(map[t.abs]); });
+      doc.temp_images = doc.temp_images.filter((t) => !map[t.abs]);
+      if (activeDoc() === doc) { setEditorBody(doc.body); render(); }
+    }
+  }
+  await window.api.watchSet({ path: filePath, content: doc.body });
+  refreshDocList();
+  scheduleSave();
+}
+
+async function saveWithCtrlS() {
+  const doc = activeDoc();
+  if (!doc) return;
+  if (doc.file_path) {
+    await window.api.writeFile({ path: doc.file_path, content: doc.body });
+    showToast('保存しました：' + doc.file_path.split(/[\\/]/).pop());
+  } else {
+    const savedPath = await window.api.saveFile({
+      defaultName: (doc.title || 'document') + '.md',
+      content: doc.body,
+      filters: [{ name: 'Markdown', extensions: ['md'] }]
+    });
+    if (savedPath) {
+      await linkDoc(doc, savedPath);
+      showToast('保存してファイルと紐づけました');
+    }
+  }
+}
+window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 's' || e.key === 'S')) {
+    e.preventDefault();
+    saveWithCtrlS();
+  }
+});
+
+async function promptExternalChange(doc) {
+  const choice = await showChoice('「' + doc.title + '」が外部で変更されました。どうしますか？',
+    ['再読み込み', '自分の版で上書き', '触らない']);
+  if (choice === 0) {
+    const body = await window.api.readFile({ path: doc.file_path });
+    doc.body = body;
+    doc.updated_at = Date.now();
+    if (activeDoc() === doc) { setEditorBody(body); render(); }
+    scheduleSave();
+    showToast('再読み込みしました');
+  } else if (choice === 1) {
+    await window.api.writeFile({ path: doc.file_path, content: doc.body });
+    showToast('自分の版で上書きしました');
+  }
+}
+window.api.onFileChanged(({ path }) => {
+  const doc = docs.find((d) => d.file_path === path);
+  if (!doc) return;
+  if (doc.id === activeId) promptExternalChange(doc);
+  else {
+    staleDocIds.add(doc.id);
+    showToast('「' + doc.title + '」が外部で変更されました');
+  }
+});
+
+async function insertImageFile(file) {
+  const doc = activeDoc();
+  if (!doc || !editor) return;
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let ext = ((file.name || '').match(/\.(\w+)$/) || [])[1] || (file.type.split('/')[1] || 'png');
+  ext = ext.toLowerCase().replace('jpeg', 'jpg');
+  const res = await window.api.saveImage({ docPath: doc.file_path || null, ext, bytes: Array.from(buf) });
+  let insert;
+  if (res.rel) {
+    insert = '![](' + res.rel + ')';
+  } else {
+    insert = '![](' + res.url + ')';
+    (doc.temp_images = doc.temp_images || []).push({ abs: res.abs, name: res.name, url: res.url });
+    scheduleSave();
+  }
+  const sel = editor.state.selection.main;
+  editor.dispatch({ changes: { from: sel.from, to: sel.to, insert }, selection: { anchor: sel.from + insert.length } });
+  editor.focus();
+  showToast('画像を挿入しました');
+}
+document.addEventListener('paste', (e) => {
+  const img = Array.from((e.clipboardData || {}).files || []).find((f) => /^image\//.test(f.type));
+  if (img) { e.preventDefault(); insertImageFile(img); }
+});
+
+function updateStats() {
+  const el = $('doc-stats');
+  const doc = activeDoc();
+  if (!el || !doc) return;
+  if (editor) {
+    const sel = editor.state.selection.main;
+    if (!sel.empty) {
+      el.textContent = '選択 ' + editor.state.sliceDoc(sel.from, sel.to).replace(/\s/g, '').length + '文字';
+      return;
+    }
+  }
+  el.textContent = doc.body.replace(/\s/g, '').length + '文字 / ' + (doc.body ? doc.body.split(/\r?\n/).length : 0) + '行';
+}
 
 /* ================= font size (Ctrl+Shift+< / >) ================= */
 let fontPx = parseInt(localStorage.getItem('md-font-px') || '14', 10) || 14;
@@ -775,6 +935,9 @@ $('preview-scroll').addEventListener('wheel', (e) => {
   const saved = await window.api.loadDocs();
   if (saved && Array.isArray(saved.docs) && saved.docs.length) {
     docs = saved.docs;
+    docs.forEach((d) => {
+      if (d.file_path) window.api.watchSet({ path: d.file_path, content: d.body });
+    });
     activeId = saved.activeId && docs.some((d) => d.id === saved.activeId) ? saved.activeId : docs[0].id;
     const doc = activeDoc();
     $('doc-title').value = doc ? doc.title : '';
