@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>MDエディタ</title>
+<link rel="stylesheet" href="renderer.bundle.css">
+<style>
+  html, body { margin:0; padding:0; height:100%; font-family:"Noto Sans JP","Segoe UI","Yu Gothic UI","Yu Gothic",sans-serif; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <div class="side-head">
+      <span class="app-title">MDエディタ</span>
+      <button id="btn-new" title="新規文書">＋</button>
+    </div>
+    <div id="doc-list"></div>
+    <div class="side-section">サンプル（新規で開く）</div>
+    <div class="sample-btns">
+      <button id="sample-doc">文書サンプル</button>
+      <button id="sample-marp">Marpサンプル</button>
+      <button id="sample-blank">白紙</button>
+    </div>
+    <div class="side-foot" id="lib-versions"></div>
+  </aside>
+
+  <main id="main">
+    <div id="toolbar">
+      <span class="group">
+        <input id="doc-title" type="text" placeholder="タイトル">
+        <button id="btn-dup">複製</button>
+        <button id="btn-del">削除</button>
+      </span>
+      <span class="group">
+        <div class="seg" id="mode-seg">
+          <span id="seg-pill"></span>
+          <button data-mode="auto">自動</button>
+          <button data-mode="document">文書</button>
+          <button data-mode="marp">Marp</button>
+        </div>
+        <span id="effective-mode" class="eff-mode"></span>
+      </span>
+      <span id="marp-opts" class="hidden">
+        <label>テーマ <select id="sel-theme">
+          <option value="default">default</option>
+          <option value="gaia">gaia</option>
+          <option value="uncover">uncover</option>
+          <option value="report">レポート（仕事用）</option>
+          <option value="midnight">ミッドナイト</option>
+          <option value="sakura">さくら</option>
+          <option value="forest">フォレスト</option>
+        </select></label>
+        <label>サイズ <select id="sel-size">
+          <option value="16:9">16:9</option>
+          <option value="4:3">4:3</option>
+        </select></label>
+        <button id="btn-present">プレゼン</button>
+      </span>
+      <label class="chk"><input type="checkbox" id="chk-sync" checked> スクロール同期</label>
+      <span class="flex"></span>
+      <span id="save-status" class="save-status">保存済み</span>
+    </div>
+    <div id="toolbar2">
+      <button id="btn-import">.md取込</button>
+      <button id="btn-export-md">.md保存</button>
+      <button id="btn-export-html">HTML出力</button>
+      <button id="btn-pdf" class="primary">PDF出力</button>
+      <button id="btn-copy">本文コピー</button>
+      <span class="hint">PDF: 文書=A4縦／スライド=横1枚1ページ</span>
+    </div>
+    <div id="panes">
+      <div id="editor-pane">
+        <div class="pane-head"><span>MARKDOWN</span><span class="flex"></span><button id="btn-fold-all" title="見出し・コードを全て折り畳む">全て折り畳み</button><button id="btn-unfold-all" title="全て展開する">全て展開</button></div>
+        <div id="editor"></div>
+      </div>
+      <div id="splitter" title="ドラッグで幅を変えられます"></div>
+      <div id="preview-pane">
+        <div class="pane-head"><span>プレビュー</span><span class="flex"></span><span id="zoom-label" title="Marp表示の拡大率。Ctrl+ホイールで変更、クリックで100%に戻す"></span></div>
+        <div id="preview-scroll">
+          <div id="preview"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div id="present" class="hidden">
+  <div id="present-stage"></div>
+  <div id="present-bar">
+    <button id="present-prev">←</button>
+    <span id="present-count"></span>
+    <button id="present-next">→</button>
+    <button id="present-exit">終了 (Esc)</button>
+  </div>
+</div>
+
+<div id="modal" class="hidden">
+  <div id="modal-box">
+    <div id="modal-head">
+      <span id="modal-title">図</span>
+      <span class="flex"></span>
+      <button id="modal-svg">SVG保存</button>
+      <button id="modal-png">PNG保存</button>
+      <button id="modal-close">閉じる</button>
+    </div>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<div id="print-area"></div>
+
+<script src="renderer.bundle.js"></script>
+</body>
+</html>
