@@ -42,5 +42,5 @@
     "bundle": "esbuild src/renderer.js --bundle --platform=browser --format=iife --outfile=renderer.bundle.js",
     "dist": "electron-builder --win portable"
   },
-  "version": "1.1.0"
+  "version": "1.2.0"
 }

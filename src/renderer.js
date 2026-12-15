@@ -381,9 +381,22 @@ function layoutSegPill() {
   const pill = $('seg-pill');
   const on = document.querySelector('#mode-seg button.on');
   if (!pill || !on) return;
-  pill.style.width = on.offsetWidth + 'px';
-  pill.style.transform = 'translateX(' + on.offsetLeft + 'px)';
+  const targetX = on.offsetLeft;
+  const targetW = on.offsetWidth;
+  // spring-like move: animate from the *current* on-screen position (interruptible)
+  const parentRect = pill.parentElement.getBoundingClientRect();
+  const curRect = pill.getBoundingClientRect();
+  const curX = curRect.left - parentRect.left;
+  const curW = curRect.width;
   pill.style.opacity = '1';
+  pill.style.transform = 'translateX(' + targetX + 'px)';
+  pill.style.width = targetW + 'px';
+  if (curW > 0 && (Math.abs(curX - targetX) > 0.5 || Math.abs(curW - targetW) > 0.5)) {
+    pill.animate([
+      { transform: 'translateX(' + curX + 'px)', width: curW + 'px' },
+      { transform: 'translateX(' + targetX + 'px)', width: targetW + 'px' }
+    ], { duration: 300, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' });
+  }
 }
 window.addEventListener('resize', layoutSegPill);
 
@@ -587,6 +600,12 @@ function waitForMermaid(container) {
 $('btn-pdf').addEventListener('click', async () => {
   const doc = activeDoc();
   if (!doc) return;
+  const btn = $('btn-pdf');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const origLabel = btn.textContent;
+  btn.textContent = '生成中...';
+  try {
   await waitForMermaid($('preview'));
   const mode = effectiveMode(doc);
   const area = $('print-area');
@@ -619,6 +638,10 @@ $('btn-pdf').addEventListener('click', async () => {
     document.body.classList.remove('printing');
     area.innerHTML = '';
   }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = origLabel;
+  }
 });
 
 /* ================= toolbar wiring ================= */
@@ -627,14 +650,37 @@ $('btn-dup').addEventListener('click', () => {
   const d = activeDoc();
   if (d) newDoc(d.title + ' のコピー', d.body);
 });
+let undoTimer = null;
+let pendingDelete = null;
+function finalizePendingDelete() {
+  if (!pendingDelete) return;
+  if (pendingDelete.doc.file_path) window.api.watchClear({ path: pendingDelete.doc.file_path });
+  pendingDelete = null;
+  clearTimeout(undoTimer);
+  $('undo-bar').classList.add('hidden');
+}
 $('btn-del').addEventListener('click', () => {
   const d = activeDoc();
   if (!d) return;
-  if (!confirm('「' + (d.title || '無題') + '」を削除しますか？')) return;
-  if (d.file_path) window.api.watchClear({ path: d.file_path });
+  finalizePendingDelete();
+  const idx = docs.indexOf(d);
   docs = docs.filter((x) => x.id !== d.id);
+  pendingDelete = { doc: d, index: idx };
   if (docs.length === 0) newDoc('無題', '');
-  else selectDoc(docs[0].id);
+  else selectDoc(docs[Math.min(idx, docs.length - 1)].id);
+  scheduleSave();
+  $('undo-msg').textContent = '「' + (d.title || '無題') + '」を削除しました';
+  $('undo-bar').classList.remove('hidden');
+  undoTimer = setTimeout(finalizePendingDelete, 8000);
+});
+$('undo-btn').addEventListener('click', () => {
+  if (!pendingDelete) return;
+  const { doc, index } = pendingDelete;
+  pendingDelete = null;
+  clearTimeout(undoTimer);
+  $('undo-bar').classList.add('hidden');
+  docs.splice(Math.min(index, docs.length), 0, doc);
+  selectDoc(doc.id);
   scheduleSave();
 });
 $('doc-title').addEventListener('input', () => {
