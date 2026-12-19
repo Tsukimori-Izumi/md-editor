@@ -12,5 +12,12 @@ contextBridge.exposeInMainWorld('api', {
   watchClear: (opts) => ipcRenderer.invoke('watch:clear', opts),
   saveImage: (opts) => ipcRenderer.invoke('image:save', opts),
   moveTempImages: (opts) => ipcRenderer.invoke('image:moveTemp', opts),
-  onFileChanged: (cb) => ipcRenderer.on('file:changed', (_e, data) => cb(data))
+  onFileChanged: (cb) => ipcRenderer.on('file:changed', (_e, data) => cb(data)),
+  pickVault: () => ipcRenderer.invoke('vault:pick'),
+  scanVault: (opts) => ipcRenderer.invoke('vault:scan', opts),
+  watchVault: (opts) => ipcRenderer.invoke('vault:watch', opts),
+  createFile: (opts) => ipcRenderer.invoke('file:create', opts),
+  trashFile: (opts) => ipcRenderer.invoke('file:trash', opts),
+  renameFile: (opts) => ipcRenderer.invoke('file:rename', opts),
+  onVaultChanged: (cb) => ipcRenderer.on('vault:changed', (_e, data) => cb(data))
 });

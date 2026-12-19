@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -21,6 +21,8 @@ function createWindow() {
     }
   });
   win.setMenuBarVisibility(false);
+  // Ctrl+wheel / pinch must reach the page (Marp preview zoom), not Chromium's page zoom
+  try { win.webContents.setVisualZoomLevelLimits(1, 1); } catch (e) { /* older runtime */ }
   win.loadFile('index.html');
 }
 
@@ -164,6 +166,98 @@ ipcMain.handle('image:moveTemp', async (_e, opts) => {
     map[item.abs] = 'assets/' + finalName;
   }
   return map;
+});
+
+// ---- vault (Obsidian-style folder of .md files) ----
+ipcMain.handle('vault:pick', async () => {
+  const res = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] });
+  if (res.canceled || !res.filePaths.length) return null;
+  return res.filePaths[0];
+});
+
+const MD_EXTS = ['.md', '.markdown', '.txt'];
+function scanDir(dir) {
+  let entries = [];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return []; }
+  const out = [];
+  for (const ent of entries) {
+    if (ent.name.startsWith('.')) continue;
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) {
+      const children = scanDir(p);
+      if (children.length) out.push({ type: 'dir', name: ent.name, path: p, children });
+    } else if (MD_EXTS.includes(path.extname(ent.name).toLowerCase())) {
+      let body = '';
+      let mtime = 0;
+      try {
+        const st = fs.statSync(p);
+        mtime = st.mtimeMs;
+        if (st.size <= 5 * 1024 * 1024) body = fs.readFileSync(p, 'utf8');
+      } catch (e) { /* unreadable file: list it with an empty body */ }
+      knownContent.set(p, body);
+      out.push({ type: 'file', name: ent.name, path: p, body, mtime });
+    }
+  }
+  out.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name, 'ja') : a.type === 'dir' ? -1 : 1));
+  return out;
+}
+ipcMain.handle('vault:scan', async (_e, opts) => scanDir(opts.root));
+
+function uniqueFilePath(dir, base) {
+  let candidate = path.join(dir, base + '.md');
+  let i = 2;
+  while (fs.existsSync(candidate)) {
+    candidate = path.join(dir, base + ' ' + i + '.md');
+    i++;
+  }
+  return candidate;
+}
+ipcMain.handle('file:create', async (_e, opts) => {
+  const p = uniqueFilePath(opts.dir, opts.base || '無題');
+  fs.writeFileSync(p, opts.content || '', 'utf8');
+  knownContent.set(p, opts.content || '');
+  return p;
+});
+ipcMain.handle('file:trash', async (_e, opts) => {
+  await shell.trashItem(opts.path);
+  knownContent.delete(opts.path);
+  return true;
+});
+ipcMain.handle('file:rename', async (_e, opts) => {
+  const dir = path.dirname(opts.path);
+  const dest = uniqueFilePath(dir, opts.base || '無題');
+  if (path.resolve(dest) === path.resolve(opts.path)) return opts.path;
+  fs.renameSync(opts.path, dest);
+  const body = knownContent.get(opts.path);
+  knownContent.delete(opts.path);
+  if (body !== undefined) knownContent.set(dest, body);
+  return dest;
+});
+
+// Watch the whole vault; suppress events caused by our own writes by
+// comparing against knownContent, exactly like the per-file watcher.
+let vaultWatcher = null;
+let vaultTimer = null;
+ipcMain.handle('vault:watch', async (_e, opts) => {
+  if (vaultWatcher) { try { vaultWatcher.close(); } catch (e) {} vaultWatcher = null; }
+  if (!opts.root) return true;
+  try {
+    vaultWatcher = fs.watch(opts.root, { recursive: true }, (_evt, filename) => {
+      if (!filename) return;
+      if (!MD_EXTS.includes(path.extname(filename).toLowerCase())) return;
+      if (vaultTimer) clearTimeout(vaultTimer);
+      vaultTimer = setTimeout(() => {
+        const p = path.join(opts.root, filename);
+        let cur = null;
+        try { cur = fs.readFileSync(p, 'utf8'); } catch (e) { /* deleted: still notify */ }
+        if (cur !== null && cur === knownContent.get(p)) return;
+        if (cur !== null) knownContent.set(p, cur);
+        if (win) win.webContents.send('vault:changed', { path: p });
+      }, 300);
+    });
+    vaultWatcher.on('error', () => {});
+  } catch (e) { /* unsupported fs: no live updates */ }
+  return true;
 });
 
 // ---- PDF: renderer prepares print layout first, then asks main to print ----

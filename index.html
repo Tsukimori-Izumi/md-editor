@@ -15,7 +15,13 @@
       <span class="app-title">MDエディタ</span>
       <button id="btn-new" title="新規文書">＋</button>
     </div>
+    <div id="vault-bar">
+      <span id="vault-name" title="">Vault未設定</span>
+      <button id="btn-vault" title="Vaultフォルダを変更">変更</button>
+    </div>
     <div id="doc-list"></div>
+    <div class="side-section">見出し</div>
+    <div id="outline"></div>
     <div class="side-section">サンプル（新規で開く）</div>
     <div class="sample-btns">
       <button id="sample-doc">文書サンプル</button>
@@ -70,6 +76,7 @@
       <button id="btn-copy">本文コピー</button>
       <span class="hint">PDF: 文書=A4縦／スライド=横1枚1ページ</span>
     </div>
+    <div id="tabbar"></div>
     <div id="panes">
       <div id="editor-pane">
         <div class="pane-head"><span>MARKDOWN</span><span class="flex"></span><button id="btn-fold-all" title="見出し・コードを全て折り畳む">全て折り畳み</button><button id="btn-unfold-all" title="全て展開する">全て展開</button></div>
@@ -116,6 +123,14 @@
   <div id="choice-box">
     <div id="choice-msg"></div>
     <div id="choice-btns"></div>
+  </div>
+</div>
+
+<div id="vault-gate" class="hidden">
+  <div id="vault-gate-box">
+    <div class="vg-title">Vaultフォルダを選んでください</div>
+    <p>文書は、選んだフォルダの中の .md ファイルとして保存されます。<br>サブフォルダもそのまま文書の階層になります。</p>
+    <button id="btn-pick-vault" class="primary">フォルダを選ぶ</button>
   </div>
 </div>
 

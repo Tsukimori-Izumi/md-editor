@@ -162,6 +162,13 @@ let docs = [];
 let activeId = null;
 let editor = null;
 let saveTimer = null;
+let vaultPath = null;
+let vaultTree = null;
+let openTabs = [];
+let overrides = {};
+let lastPath = null;
+let pendingLegacy = null;
+const closedDirs = new Set();
 let renderTimer = null;
 let currentSlides = []; // svg outerHTML strings for present/print
 let currentDeckCss = ''; // marp theme css: slide svgs are meaningless without it (bg/text colors live in the theme)
@@ -191,15 +198,42 @@ function showToast(msg) {
   }, 2200);
 }
 
+let settingsTimer = null;
+function saveSettings() {
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(() => {
+    const a = activeDoc();
+    window.api.saveDocs({ vault: vaultPath, overrides, lastPath: a ? a.file_path : null, openTabs });
+  }, 400);
+}
+
+/* autosave: edits go straight to the .md files in the vault */
 function scheduleSave() {
   setSaveStatus('保存中...');
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(async () => {
-    await window.api.saveDocs({ docs, activeId });
-    const now = new Date();
-    setSaveStatus('保存済み ' + now.toTimeString().slice(0, 8));
-  }, 1000);
+  saveTimer = setTimeout(flushSaves, 700);
 }
+async function flushSaves() {
+  for (const d of docs) {
+    if (d.file_path && d.body !== d.savedBody) {
+      await window.api.writeFile({ path: d.file_path, content: d.body });
+      d.savedBody = d.body;
+    }
+  }
+  saveSettings();
+  const now = new Date();
+  setSaveStatus('保存済み ' + now.toTimeString().slice(0, 8));
+}
+
+const sanitizeBase = (s) => (s || '無題').replace(/[\\/:*?"<>|]/g, '_').trim() || '無題';
+const baseTitle = (name) => name.replace(/\.(md|markdown|txt)$/i, '');
+const dirOf = (p) => p ? p.replace(/[\\/][^\\/]*$/, '') : null;
+const isInVault = (p) => {
+  if (!vaultPath || !p) return false;
+  const v = vaultPath.replace(/[\\/]+$/, '').toLowerCase();
+  const t = p.toLowerCase();
+  return t === v || t.startsWith(v + '\\') || t.startsWith(v + '/');
+};
 
 /* ================= front matter / mode ================= */
 function parseFrontMatter(src) {
@@ -425,10 +459,12 @@ function createEditor(initialBody) {
               doc.updated_at = Date.now();
               scheduleRender();
               scheduleSave();
+              scheduleOutline();
             }
           }
           if (u.selectionSet) {
             updateStats();
+            updateOutlineCurrent();
             if ($('chk-sync').checked) syncFromCursor();
           }
         })
@@ -467,29 +503,207 @@ function setEditorBody(body) {
   editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: body } });
 }
 
-/* ================= doc list UI ================= */
+/* ================= doc list UI (vault folder tree) ================= */
+function flattenTree(nodes, out) {
+  for (const n of nodes || []) {
+    if (n.type === 'file') out.push(n);
+    else flattenTree(n.children, out);
+  }
+  return out;
+}
+
+function applyScan(tree) {
+  vaultTree = tree;
+  const files = flattenTree(tree, []);
+  const oldByPath = new Map(docs.map((d) => [d.file_path, d]));
+  docs = files.map((f) => {
+    const old = oldByPath.get(f.path);
+    if (old) {
+      // adopt the disk body only when it cannot clobber local state:
+      // not the active doc, no unsaved edits, no pending external-change choice
+      if (old.body === old.savedBody && old.id !== activeId && !staleDocIds.has(old.id)) {
+        old.body = f.body;
+        old.savedBody = f.body;
+      }
+      old.updated_at = f.mtime;
+      return old;
+    }
+    return {
+      id: uid(), title: baseTitle(f.name), body: f.body, savedBody: f.body,
+      mode_override: overrides[f.path] || 'auto', updated_at: f.mtime,
+      file_path: f.path, temp_images: []
+    };
+  });
+  openTabs = openTabs.filter((p) => docs.some((d) => d.file_path === p));
+  if (activeId && !docs.some((d) => d.id === activeId)) {
+    activeId = null;
+    if (docs.length) selectDoc(docs[0].id);
+    else { createEditor(''); $('doc-title').value = ''; render(); }
+  }
+  refreshDocList();
+}
+
 function refreshDocList() {
   const list = $('doc-list');
   list.innerHTML = '';
-  [...docs].sort((a, b) => b.updated_at - a.updated_at).forEach((d) => {
-    const el = document.createElement('div');
-    el.className = 'doc-item' + (d.id === activeId ? ' active' : '');
-    const t = document.createElement('div');
-    t.className = 't';
-    t.textContent = (d.title || '無題') + (d.file_path ? ' ●' : '');
-    if (d.file_path) t.title = d.file_path;
-    const dt = document.createElement('div');
-    dt.className = 'd';
-    dt.textContent = new Date(d.updated_at).toLocaleString('ja-JP');
-    el.appendChild(t);
-    el.appendChild(dt);
-    el.addEventListener('click', () => selectDoc(d.id));
-    list.appendChild(el);
+  if (vaultTree) buildTreeDom(vaultTree, list);
+  renderTabs();
+}
+
+/* ================= open-document tabs ================= */
+function renderTabs() {
+  const bar = $('tabbar');
+  if (!bar) return;
+  bar.innerHTML = '';
+  openTabs.forEach((p) => {
+    const d = docs.find((x) => x.file_path === p);
+    if (!d) return;
+    const tab = document.createElement('div');
+    tab.className = 'tab' + (d.id === activeId ? ' active' : '');
+    const label = document.createElement('span');
+    label.className = 'tab-label';
+    label.textContent = d.title || '無題';
+    label.title = p;
+    const close = document.createElement('button');
+    close.className = 'tab-close';
+    close.textContent = '×';
+    close.title = 'タブを閉じる（ファイルは残ります）';
+    close.addEventListener('click', (e) => { e.stopPropagation(); closeTab(p); });
+    tab.appendChild(label);
+    tab.appendChild(close);
+    tab.addEventListener('click', () => selectDoc(d.id));
+    tab.addEventListener('auxclick', (e) => { if (e.button === 1) closeTab(p); });
+    bar.appendChild(tab);
   });
+}
+
+/* ================= heading outline ================= */
+let outlineItems = [];
+let outlineTimer = null;
+function parseOutline(body) {
+  const items = [];
+  let inFence = false;
+  (body || '').split(/\r?\n/).forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    if (inFence) return;
+    const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
+    if (m) items.push({ level: m[1].length, text: m[2], line: i });
+  });
+  return items;
+}
+function refreshOutline() {
+  const box = $('outline');
+  if (!box) return;
+  const doc = activeDoc();
+  outlineItems = doc ? parseOutline(doc.body) : [];
+  box.innerHTML = '';
+  if (!outlineItems.length) {
+    const e = document.createElement('div');
+    e.className = 'ol-empty';
+    e.textContent = '見出しなし';
+    box.appendChild(e);
+    return;
+  }
+  outlineItems.forEach((it) => {
+    const el = document.createElement('div');
+    el.className = 'ol-item';
+    el.style.paddingLeft = (9 + (it.level - 1) * 13) + 'px';
+    el.textContent = it.text;
+    el.title = it.text;
+    el.addEventListener('click', () => {
+      if (!editor) return;
+      const lineNo = Math.min(it.line + 1, editor.state.doc.lines);
+      const line = editor.state.doc.line(lineNo);
+      editor.dispatch({ selection: { anchor: line.from }, scrollIntoView: true });
+      editor.focus();
+    });
+    box.appendChild(el);
+  });
+  updateOutlineCurrent();
+}
+function scheduleOutline() {
+  clearTimeout(outlineTimer);
+  outlineTimer = setTimeout(refreshOutline, 300);
+}
+function updateOutlineCurrent() {
+  if (!editor || !outlineItems.length) return;
+  const curLine = editor.state.doc.lineAt(editor.state.selection.main.head).number - 1;
+  let cur = -1;
+  outlineItems.forEach((it, i) => { if (it.line <= curLine) cur = i; });
+  document.querySelectorAll('#outline .ol-item').forEach((el, i) =>
+    el.classList.toggle('current', i === cur));
+}
+
+function closeTab(p) {
+  const idx = openTabs.indexOf(p);
+  if (idx < 0) return;
+  openTabs = openTabs.filter((x) => x !== p);
+  const d = docs.find((x) => x.file_path === p);
+  if (d && d.id === activeId) {
+    activeId = null;
+    const nextPath = openTabs[Math.min(idx, openTabs.length - 1)];
+    const nd = nextPath ? docs.find((x) => x.file_path === nextPath) : null;
+    if (nd) { selectDoc(nd.id); return; }
+    createEditor('');
+    $('doc-title').value = '';
+    render();
+    refreshDocList();
+  }
+  renderTabs();
+  saveSettings();
+}
+
+function buildTreeDom(nodes, parent) {
+  nodes.forEach((n) => {
+    if (n.type === 'dir') {
+      const wrap = document.createElement('div');
+      wrap.className = 'tree-dir' + (closedDirs.has(n.path) ? ' closed' : '');
+      const head = document.createElement('div');
+      head.className = 'tree-dir-head';
+      const caret = document.createElement('span');
+      caret.className = 'caret';
+      caret.textContent = '▼';
+      const label = document.createElement('span');
+      label.textContent = n.name;
+      head.appendChild(caret);
+      head.appendChild(label);
+      head.addEventListener('click', () => {
+        if (closedDirs.has(n.path)) closedDirs.delete(n.path);
+        else closedDirs.add(n.path);
+        wrap.classList.toggle('closed');
+      });
+      const children = document.createElement('div');
+      children.className = 'tree-children';
+      wrap.appendChild(head);
+      wrap.appendChild(children);
+      parent.appendChild(wrap);
+      buildTreeDom(n.children, children);
+    } else {
+      const d = docs.find((x) => x.file_path === n.path);
+      if (!d) return;
+      const el = document.createElement('div');
+      el.className = 'doc-item' + (d.id === activeId ? ' active' : '');
+      const t = document.createElement('div');
+      t.className = 't';
+      t.textContent = d.title || '無題';
+      t.title = d.file_path;
+      el.appendChild(t);
+      el.addEventListener('click', () => selectDoc(d.id));
+      parent.appendChild(el);
+    }
+  });
+}
+
+async function rescanVault() {
+  if (!vaultPath) return;
+  const tree = await window.api.scanVault({ root: vaultPath });
+  applyScan(tree);
 }
 
 function selectDoc(id) {
   activeId = id;
+  const sel = activeDoc();
+  if (sel && sel.file_path && !openTabs.includes(sel.file_path)) openTabs.push(sel.file_path);
   const pv = $('preview-scroll');
   pv.classList.remove('swap');
   void pv.offsetWidth;
@@ -498,6 +712,7 @@ function selectDoc(id) {
   $('doc-title').value = doc ? doc.title : '';
   createEditor(doc ? doc.body : '');
   refreshDocList();
+  refreshOutline();
   render();
   scheduleSave();
   if (doc && staleDocIds.has(doc.id)) {
@@ -506,10 +721,14 @@ function selectDoc(id) {
   }
 }
 
-function newDoc(title, body, filePath) {
-  const doc = { id: uid(), title, body, mode_override: 'auto', updated_at: Date.now(), file_path: filePath || null, temp_images: [] };
-  docs.push(doc);
-  selectDoc(doc.id);
+async function newDoc(title, body, targetDir) {
+  if (!vaultPath) { $('vault-gate').classList.remove('hidden'); return null; }
+  const a = activeDoc();
+  const dir = targetDir || (a ? dirOf(a.file_path) : null) || vaultPath;
+  const p = await window.api.createFile({ dir, base: sanitizeBase(title), content: body || '' });
+  await rescanVault();
+  const doc = docs.find((d) => d.file_path === p);
+  if (doc) selectDoc(doc.id);
   return doc;
 }
 
@@ -650,50 +869,42 @@ $('btn-pdf').addEventListener('click', async () => {
 $('btn-new').addEventListener('click', () => newDoc('無題', ''));
 $('btn-dup').addEventListener('click', () => {
   const d = activeDoc();
-  if (d) newDoc(d.title + ' のコピー', d.body);
+  if (d) newDoc(d.title + ' のコピー', d.body, dirOf(d.file_path));
 });
-let undoTimer = null;
-let pendingDelete = null;
-function finalizePendingDelete() {
-  if (!pendingDelete) return;
-  if (pendingDelete.doc.file_path) window.api.watchClear({ path: pendingDelete.doc.file_path });
-  pendingDelete = null;
-  clearTimeout(undoTimer);
-  $('undo-bar').classList.add('hidden');
-}
-$('btn-del').addEventListener('click', () => {
+$('btn-del').addEventListener('click', async () => {
   const d = activeDoc();
-  if (!d) return;
-  finalizePendingDelete();
+  if (!d || !d.file_path) return;
   const idx = docs.indexOf(d);
-  docs = docs.filter((x) => x.id !== d.id);
-  pendingDelete = { doc: d, index: idx };
-  if (docs.length === 0) newDoc('無題', '');
-  else selectDoc(docs[Math.min(idx, docs.length - 1)].id);
-  scheduleSave();
-  $('undo-msg').textContent = '「' + (d.title || '無題') + '」を削除しました';
-  $('undo-bar').classList.remove('hidden');
-  undoTimer = setTimeout(finalizePendingDelete, 8000);
+  const title = d.title;
+  activeId = null;
+  await window.api.trashFile({ path: d.file_path });
+  showToast('「' + title + '」をゴミ箱へ移動しました');
+  await rescanVault();
+  if (docs.length) selectDoc(docs[Math.min(idx, docs.length - 1)].id);
+  else { createEditor(''); $('doc-title').value = ''; render(); refreshDocList(); }
 });
-$('undo-btn').addEventListener('click', () => {
-  if (!pendingDelete) return;
-  const { doc, index } = pendingDelete;
-  pendingDelete = null;
-  clearTimeout(undoTimer);
-  $('undo-bar').classList.add('hidden');
-  docs.splice(Math.min(index, docs.length), 0, doc);
-  selectDoc(doc.id);
-  scheduleSave();
-});
-$('doc-title').addEventListener('input', () => {
+$('doc-title').addEventListener('change', async () => {
   const d = activeDoc();
-  if (d) { d.title = $('doc-title').value; d.updated_at = Date.now(); refreshDocList(); scheduleSave(); }
+  if (!d || !d.file_path) return;
+  const base = sanitizeBase($('doc-title').value.trim());
+  if (base === d.title) { $('doc-title').value = d.title; return; }
+  await flushSaves();
+  const oldPath = d.file_path;
+  const np = await window.api.renameFile({ path: oldPath, base });
+  if (np !== oldPath) {
+    if (overrides[oldPath]) { overrides[np] = overrides[oldPath]; delete overrides[oldPath]; }
+    lastPath = np;
+  }
+  await rescanVault();
+  const nd = docs.find((x) => x.file_path === np);
+  if (nd) selectDoc(nd.id);
 });
 document.querySelectorAll('#mode-seg button').forEach((b) => {
   b.addEventListener('click', () => {
     const d = activeDoc();
     if (!d) return;
     d.mode_override = b.dataset.mode;
+    if (d.file_path) overrides[d.file_path] = d.mode_override;
     render();
     scheduleSave();
   });
@@ -711,14 +922,20 @@ $('sel-theme').addEventListener('change', () => applyFmChange('theme', $('sel-th
 $('sel-size').addEventListener('change', () => applyFmChange('size', $('sel-size').value));
 
 $('btn-import').addEventListener('click', async () => {
+  if (!vaultPath) return;
   const files = await window.api.openMd();
-  files.forEach((f) => {
-    const title = f.name.replace(/\.(md|markdown|txt)$/i, '');
-    docs.push({ id: uid(), title, body: f.body, mode_override: 'auto', updated_at: Date.now(), file_path: f.path || null, temp_images: [] });
-    if (f.path) window.api.watchSet({ path: f.path, content: f.body });
-  });
-  if (files.length) selectDoc(docs[docs.length - 1].id);
-  scheduleSave();
+  if (!files.length) return;
+  let targetPath = null;
+  for (const f of files) {
+    if (f.path && isInVault(f.path)) { targetPath = f.path; continue; }
+    const a = activeDoc();
+    const dir = (a ? dirOf(a.file_path) : null) || vaultPath;
+    targetPath = await window.api.createFile({ dir, base: sanitizeBase(baseTitle(f.name)), content: f.body });
+  }
+  await rescanVault();
+  const target = docs.find((d) => d.file_path === targetPath);
+  if (target) selectDoc(target.id);
+  showToast('Vaultへ取り込みました');
 });
 $('btn-export-md').addEventListener('click', async () => {
   const d = activeDoc();
@@ -728,10 +945,7 @@ $('btn-export-md').addEventListener('click', async () => {
     content: d.body,
     filters: [{ name: 'Markdown', extensions: ['md'] }]
   });
-  if (savedPath) {
-    showToast('Markdownファイルを保存しました');
-    if (savedPath !== d.file_path) await linkDoc(d, savedPath);
-  }
+  if (savedPath) showToast('コピーを保存しました（Vault内の元文書はそのままです）');
 });
 $('btn-export-html').addEventListener('click', async () => {
   const d = activeDoc();
@@ -776,12 +990,20 @@ window.addEventListener('drop', async (e) => {
   const all = Array.from(e.dataTransfer.files || []);
   const mdFiles = all.filter((f) => /\.(md|markdown|txt)$/i.test(f.name));
   const imgFiles = all.filter((f) => /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.name));
+  let targetPath = null;
   for (const f of mdFiles) {
+    if (f.path && isInVault(f.path)) { targetPath = f.path; continue; }
+    if (!vaultPath) continue;
     const text = await f.text();
-    docs.push({ id: uid(), title: f.name.replace(/\.(md|markdown|txt)$/i, ''), body: text, mode_override: 'auto', updated_at: Date.now(), file_path: f.path || null, temp_images: [] });
-    if (f.path) window.api.watchSet({ path: f.path, content: text });
+    const a = activeDoc();
+    const dir = (a ? dirOf(a.file_path) : null) || vaultPath;
+    targetPath = await window.api.createFile({ dir, base: sanitizeBase(baseTitle(f.name)), content: text });
   }
-  if (mdFiles.length) { selectDoc(docs[docs.length - 1].id); scheduleSave(); }
+  if (mdFiles.length && vaultPath) {
+    await rescanVault();
+    const target = docs.find((d) => d.file_path === targetPath);
+    if (target) selectDoc(target.id);
+  }
   for (const f of imgFiles) await insertImageFile(f);
 });
 
@@ -804,39 +1026,11 @@ function showChoice(msg, labels) {
   });
 }
 
-async function linkDoc(doc, filePath) {
-  doc.file_path = filePath;
-  if (doc.temp_images && doc.temp_images.length) {
-    const items = doc.temp_images.filter((t) => doc.body.includes(t.url));
-    if (items.length) {
-      const map = await window.api.moveTempImages({ docPath: filePath, items });
-      items.forEach((t) => { if (map[t.abs]) doc.body = doc.body.split(t.url).join(map[t.abs]); });
-      doc.temp_images = doc.temp_images.filter((t) => !map[t.abs]);
-      if (activeDoc() === doc) { setEditorBody(doc.body); render(); }
-    }
-  }
-  await window.api.watchSet({ path: filePath, content: doc.body });
-  refreshDocList();
-  scheduleSave();
-}
-
 async function saveWithCtrlS() {
   const doc = activeDoc();
-  if (!doc) return;
-  if (doc.file_path) {
-    await window.api.writeFile({ path: doc.file_path, content: doc.body });
-    showToast('保存しました：' + doc.file_path.split(/[\\/]/).pop());
-  } else {
-    const savedPath = await window.api.saveFile({
-      defaultName: (doc.title || 'document') + '.md',
-      content: doc.body,
-      filters: [{ name: 'Markdown', extensions: ['md'] }]
-    });
-    if (savedPath) {
-      await linkDoc(doc, savedPath);
-      showToast('保存してファイルと紐づけました');
-    }
-  }
+  if (!doc || !doc.file_path) return;
+  await flushSaves();
+  showToast('保存しました：' + doc.file_path.split(/[\\/]/).pop());
 }
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === 's' || e.key === 'S')) {
@@ -848,26 +1042,32 @@ window.addEventListener('keydown', (e) => {
 async function promptExternalChange(doc) {
   const choice = await showChoice('「' + doc.title + '」が外部で変更されました。どうしますか？',
     ['再読み込み', '自分の版で上書き', '触らない']);
+  staleDocIds.delete(doc.id);
   if (choice === 0) {
     const body = await window.api.readFile({ path: doc.file_path });
     doc.body = body;
+    doc.savedBody = body;
     doc.updated_at = Date.now();
     if (activeDoc() === doc) { setEditorBody(body); render(); }
-    scheduleSave();
     showToast('再読み込みしました');
   } else if (choice === 1) {
     await window.api.writeFile({ path: doc.file_path, content: doc.body });
+    doc.savedBody = doc.body;
     showToast('自分の版で上書きしました');
   }
 }
-window.api.onFileChanged(({ path }) => {
+let rescanTimer = null;
+window.api.onVaultChanged(({ path }) => {
   const doc = docs.find((d) => d.file_path === path);
-  if (!doc) return;
-  if (doc.id === activeId) promptExternalChange(doc);
-  else {
-    staleDocIds.add(doc.id);
-    showToast('「' + doc.title + '」が外部で変更されました');
+  if (doc) {
+    if (doc.id === activeId) promptExternalChange(doc);
+    else if (!staleDocIds.has(doc.id)) {
+      staleDocIds.add(doc.id);
+      showToast('「' + doc.title + '」が外部で変更されました');
+    }
   }
+  clearTimeout(rescanTimer);
+  rescanTimer = setTimeout(() => rescanVault(), 400);
 });
 
 async function insertImageFile(file) {
@@ -977,23 +1177,56 @@ $('preview-scroll').addEventListener('wheel', (e) => {
   });
 })();
 
-/* ================= init ================= */
-(async function init() {
-  $('lib-versions').textContent = 'Mermaid 12.x / Marp Core 4.x / CodeMirror 6';
-  const saved = await window.api.loadDocs();
-  if (saved && Array.isArray(saved.docs) && saved.docs.length) {
-    docs = saved.docs;
-    docs.forEach((d) => {
-      if (d.file_path) window.api.watchSet({ path: d.file_path, content: d.body });
-    });
-    activeId = saved.activeId && docs.some((d) => d.id === saved.activeId) ? saved.activeId : docs[0].id;
-    const doc = activeDoc();
-    $('doc-title').value = doc ? doc.title : '';
-    createEditor(doc ? doc.body : '');
-    refreshDocList();
-    render();
-  } else {
-    docs = [];
-    newDoc('文書サンプル', SAMPLE_DOC);
+/* ================= init (vault) ================= */
+async function startVault() {
+  $('vault-name').textContent = vaultPath.split(/[\\/]/).filter(Boolean).pop() || vaultPath;
+  $('vault-name').title = vaultPath;
+  $('vault-gate').classList.add('hidden');
+  await window.api.watchVault({ root: vaultPath });
+  await rescanVault();
+  if (pendingLegacy && pendingLegacy.length) {
+    const legacy = pendingLegacy;
+    pendingLegacy = null;
+    for (const d of legacy) {
+      await window.api.createFile({ dir: vaultPath, base: sanitizeBase(d.title || '無題'), content: d.body || '' });
+    }
+    showToast('既存の文書 ' + legacy.length + ' 件をVaultへ移行しました');
+    await rescanVault();
   }
+  const target = docs.find((d) => d.file_path === lastPath) || docs[0];
+  if (target) selectDoc(target.id);
+  else { createEditor(''); refreshDocList(); render(); }
+  saveSettings();
+}
+
+$('btn-pick-vault').addEventListener('click', async () => {
+  const p = await window.api.pickVault();
+  if (!p) return;
+  vaultPath = p;
+  await startVault();
+});
+$('btn-vault').addEventListener('click', async () => {
+  const p = await window.api.pickVault();
+  if (!p || p === vaultPath) return;
+  vaultPath = p;
+  activeId = null;
+  docs = [];
+  await startVault();
+});
+
+(async function init() {
+  $('lib-versions').textContent = 'Mermaid 13.x / Marp Core 4.x / CodeMirror 6';
+  const saved = await window.api.loadDocs();
+  if (saved && Array.isArray(saved.docs)) pendingLegacy = saved.docs.length ? saved.docs : null;
+  if (saved && saved.vault) {
+    vaultPath = saved.vault;
+    overrides = saved.overrides || {};
+    lastPath = saved.lastPath || null;
+    openTabs = Array.isArray(saved.openTabs) ? saved.openTabs : [];
+  }
+  if (!vaultPath) {
+    $('vault-gate').classList.remove('hidden');
+    return;
+  }
+  await startVault();
 })();
