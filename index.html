@@ -69,27 +69,49 @@
       <span id="doc-stats" class="doc-stats"></span>
     </div>
     <div id="toolbar2">
-      <button id="btn-import">.md取込</button>
-      <button id="btn-export-md">.md保存</button>
-      <button id="btn-export-html">HTML出力</button>
-      <button id="btn-pdf" class="primary">PDF出力</button>
-      <button id="btn-copy">本文コピー</button>
-      <span class="mmd-ctl">Mermaid文字
-        <button id="btn-mmd-minus" title="図の文字を小さく">−</button>
-        <span id="mmd-offset" title="クリックで±0に戻す">±0pt</span>
-        <button id="btn-mmd-plus" title="図の文字を大きく">＋</button>
+      <span class="menu" data-menu>
+        <button class="menu-btn">ファイル ▾</button>
+        <span class="menu-panel">
+          <button id="btn-import">.md取込</button>
+          <button id="btn-export-md">.md保存</button>
+          <button id="btn-copy">本文コピー</button>
+        </span>
       </span>
-      <span class="hint">PDF: 文書=A4縦／スライド=横1枚1ページ</span>
+      <span class="menu" data-menu>
+        <button class="menu-btn">編集 ▾</button>
+        <span class="menu-panel">
+          <button id="btn-fold-all">全て折り畳み</button>
+          <button id="btn-unfold-all">全て展開</button>
+        </span>
+      </span>
+      <span class="menu" data-menu>
+        <button class="menu-btn">表示 ▾</button>
+        <span class="menu-panel">
+          <span class="mmd-ctl">Mermaid文字
+            <button id="btn-mmd-minus" title="図の文字を小さく">−</button>
+            <span id="mmd-offset" title="クリックで±0に戻す">±0pt</span>
+            <button id="btn-mmd-plus" title="図の文字を大きく">＋</button>
+          </span>
+        </span>
+      </span>
+      <span class="menu" data-menu>
+        <button class="menu-btn">出力 ▾</button>
+        <span class="menu-panel">
+          <button id="btn-pdf" class="primary">PDF出力</button>
+          <button id="btn-export-html">HTML出力</button>
+          <span class="menu-note">PDF: 文書=A4縦／スライド=横1枚1ページ</span>
+        </span>
+      </span>
     </div>
     <div id="tabbar"></div>
     <div id="panes">
       <div id="editor-pane">
-        <div class="pane-head"><span>MARKDOWN</span><span class="flex"></span><button id="btn-fold-all" title="見出し・コードを全て折り畳む">全て折り畳み</button><button id="btn-unfold-all" title="全て展開する">全て展開</button></div>
+        <div class="pane-head"><span>MARKDOWN</span></div>
         <div id="editor"></div>
       </div>
       <div id="splitter" title="ドラッグで幅を変えられます"></div>
       <div id="preview-pane">
-        <div class="pane-head"><span>プレビュー</span><span class="flex"></span><span id="zoom-label" title="Marp表示の拡大率。Ctrl+ホイールで変更、クリックで100%に戻す"></span></div>
+        <div class="pane-head"><span>プレビュー</span><span class="flex"></span><button id="btn-open-external" class="hidden">外部で開く</button><span id="zoom-label" title="Marp表示の拡大率。Ctrl+ホイールで変更、クリックで100%に戻す"></span></div>
         <div id="preview-scroll">
           <div id="preview"></div>
         </div>

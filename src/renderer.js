@@ -271,7 +271,7 @@ async function flushSaves() {
 }
 
 const sanitizeBase = (s) => (s || '無題').replace(/[\\/:*?"<>|]/g, '_').trim() || '無題';
-const baseTitle = (name) => name.replace(/\.(md|markdown|txt)$/i, '');
+const baseTitle = (name) => name.replace(/\.(md|markdown|txt|pdf)$/i, '');
 const dirOf = (p) => p ? p.replace(/[\\/][^\\/]*$/, '') : null;
 const isInVault = (p) => {
   if (!vaultPath || !p) return false;
@@ -462,9 +462,33 @@ function collectSlides() {
 }
 
 /* ================= render dispatch ================= */
+function toFileUrl(p) {
+  const parts = String(p).replace(/\\/g, '/').split('/');
+  return 'file:///' + parts.map((s, i) => (i === 0 ? s : encodeURIComponent(s))).join('/');
+}
+function renderPdf(doc) {
+  const pv = $('preview');
+  pv.classList.add('pdf-view');
+  pv.innerHTML = '';
+  const frame = document.createElement('iframe');
+  frame.className = 'pdf-frame';
+  frame.src = toFileUrl(doc.file_path);
+  pv.appendChild(frame);
+}
+
 function render() {
   const doc = activeDoc();
-  if (!doc) { $('preview').innerHTML = ''; return; }
+  if (!doc) { $('preview').innerHTML = ''; $('preview').classList.remove('pdf-view'); return; }
+  if (doc.kind === 'pdf') {
+    $('preview-pane').dataset.mode = 'pdf';
+    $('zoom-label').style.visibility = 'hidden';
+    $('effective-mode').textContent = '表示中: PDF';
+    $('marp-opts').classList.add('hidden');
+    renderPdf(doc);
+    updateStats();
+    return;
+  }
+  $('preview').classList.remove('pdf-view');
   const mode = effectiveMode(doc);
   $('preview-pane').dataset.mode = mode;
   $('zoom-label').style.visibility = mode === 'marp' ? 'visible' : 'hidden';
@@ -603,6 +627,7 @@ function applyScan(tree) {
     }
     return {
       id: uid(), title: baseTitle(f.name), body: f.body, savedBody: f.body,
+      kind: f.pdf ? 'pdf' : 'md',
       mode_override: overrides[f.path] || 'auto', updated_at: f.mtime,
       file_path: f.path, temp_images: []
     };
@@ -611,7 +636,12 @@ function applyScan(tree) {
   if (activeId && !docs.some((d) => d.id === activeId)) {
     activeId = null;
     if (docs.length) selectDoc(docs[0].id);
-    else { createEditor(''); $('doc-title').value = ''; render(); }
+    else {
+      createEditor(''); $('doc-title').value = ''; render();
+      $('editor-pane').classList.remove('hidden');
+      $('splitter').classList.remove('hidden');
+      $('btn-open-external').classList.add('hidden');
+    }
   }
   refreshDocList();
 }
@@ -719,6 +749,10 @@ function closeTab(p) {
     if (nd) { selectDoc(nd.id); return; }
     createEditor('');
     $('doc-title').value = '';
+    $('editor-pane').classList.remove('hidden');
+    $('splitter').classList.remove('hidden');
+    $('doc-title').readOnly = false;
+    $('btn-open-external').classList.add('hidden');
     render();
     refreshDocList();
   }
@@ -761,6 +795,12 @@ function buildTreeDom(nodes, parent) {
       t.textContent = d.title || '無題';
       t.title = d.file_path;
       el.appendChild(t);
+      if (d.kind === 'pdf') {
+        const badge = document.createElement('span');
+        badge.className = 'pdf-badge';
+        badge.textContent = 'PDF';
+        el.appendChild(badge);
+      }
       el.addEventListener('click', () => selectDoc(d.id));
       parent.appendChild(el);
     }
@@ -783,7 +823,13 @@ function selectDoc(id) {
   pv.classList.add('swap');
   const doc = activeDoc();
   $('doc-title').value = doc ? doc.title : '';
-  createEditor(doc ? doc.body : '');
+  const isPdf = !!(doc && doc.kind === 'pdf');
+  $('editor-pane').classList.toggle('hidden', isPdf);
+  $('splitter').classList.toggle('hidden', isPdf);
+  $('doc-title').readOnly = isPdf;
+  $('btn-dup').disabled = isPdf;
+  $('btn-open-external').classList.toggle('hidden', !isPdf);
+  if (!isPdf) createEditor(doc ? doc.body : '');
   refreshDocList();
   refreshOutline();
   render();
@@ -1132,7 +1178,9 @@ async function promptExternalChange(doc) {
 let rescanTimer = null;
 window.api.onVaultChanged(({ path }) => {
   const doc = docs.find((d) => d.file_path === path);
-  if (doc) {
+  if (doc && doc.kind === 'pdf') {
+    if (doc.id === activeId) render();
+  } else if (doc) {
     if (doc.id === activeId) promptExternalChange(doc);
     else if (!staleDocIds.has(doc.id)) {
       staleDocIds.add(doc.id);
@@ -1211,6 +1259,31 @@ $('zoom-label').addEventListener('click', () => {
   localStorage.setItem('md-marp-zoom', '1');
   applyMarpZoom();
 });
+/* ================= dropdown menus (normalized menu bar) ================= */
+function closeMenus() {
+  document.querySelectorAll('[data-menu].open').forEach((m) => m.classList.remove('open'));
+}
+document.querySelectorAll('[data-menu]').forEach((menu) => {
+  const btn = menu.querySelector('.menu-btn');
+  if (btn) btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const was = menu.classList.contains('open');
+    closeMenus();
+    if (!was) menu.classList.add('open');
+  });
+  menu.querySelectorAll('.menu-panel > button').forEach((b) =>
+    b.addEventListener('click', () => closeMenus()));
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-menu]')) closeMenus();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+
+$('btn-open-external').addEventListener('click', () => {
+  const doc = activeDoc();
+  if (doc && doc.kind === 'pdf') window.api.openExternal({ path: doc.file_path });
+});
+
 /* ================= mermaid font size control (toolbar) ================= */
 function updateMmdLabel() {
   const el = $('mmd-offset');

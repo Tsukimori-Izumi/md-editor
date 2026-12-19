@@ -196,6 +196,10 @@ function scanDir(dir) {
       } catch (e) { /* unreadable file: list it with an empty body */ }
       knownContent.set(p, body);
       out.push({ type: 'file', name: ent.name, path: p, body, mtime });
+    } else if (path.extname(ent.name).toLowerCase() === '.pdf') {
+      let mtime = 0;
+      try { mtime = fs.statSync(p).mtimeMs; } catch (e) { /* ignore */ }
+      out.push({ type: 'file', name: ent.name, path: p, pdf: true, body: '', mtime });
     }
   }
   out.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name, 'ja') : a.type === 'dir' ? -1 : 1));
@@ -223,6 +227,10 @@ ipcMain.handle('file:trash', async (_e, opts) => {
   knownContent.delete(opts.path);
   return true;
 });
+ipcMain.handle('file:openExternal', async (_e, opts) => {
+  await shell.openPath(opts.path);
+  return true;
+});
 ipcMain.handle('file:rename', async (_e, opts) => {
   const dir = path.dirname(opts.path);
   const dest = uniqueFilePath(dir, opts.base || '無題');
@@ -244,10 +252,12 @@ ipcMain.handle('vault:watch', async (_e, opts) => {
   try {
     vaultWatcher = fs.watch(opts.root, { recursive: true }, (_evt, filename) => {
       if (!filename) return;
-      if (!MD_EXTS.includes(path.extname(filename).toLowerCase())) return;
+      const ext = path.extname(filename).toLowerCase();
+      if (!MD_EXTS.includes(ext) && ext !== '.pdf') return;
       if (vaultTimer) clearTimeout(vaultTimer);
       vaultTimer = setTimeout(() => {
         const p = path.join(opts.root, filename);
+        if (ext === '.pdf') { if (win) win.webContents.send('vault:changed', { path: p }); return; }
         let cur = null;
         try { cur = fs.readFileSync(p, 'utf8'); } catch (e) { /* deleted: still notify */ }
         if (cur !== null && cur === knownContent.get(p)) return;

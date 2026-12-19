@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('api', {
   watchVault: (opts) => ipcRenderer.invoke('vault:watch', opts),
   createFile: (opts) => ipcRenderer.invoke('file:create', opts),
   trashFile: (opts) => ipcRenderer.invoke('file:trash', opts),
+  openExternal: (opts) => ipcRenderer.invoke('file:openExternal', opts),
   renameFile: (opts) => ipcRenderer.invoke('file:rename', opts),
   onVaultChanged: (cb) => ipcRenderer.on('vault:changed', (_e, data) => cb(data))
 });
