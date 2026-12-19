@@ -44,10 +44,15 @@ mermaid.initialize(MERMAID_BASE);
 let mermaidFontPx = 0;
 function syncMermaidFont(px) {
   // diagrams render their text at the surrounding text size:
-  // document mode = body font size (fontPx), Marp mode = the slide theme's base size
+  // document mode = body font size (fontPx), Marp mode = the slide theme's base size.
+  // Mermaid 13 needs BOTH fontSize and themeVariables.fontSize, or some diagram
+  // types keep the default size (found via the Space build, 2026-12-19).
   if (px && mermaidFontPx !== px) {
     mermaidFontPx = px;
-    mermaid.initialize(Object.assign({}, MERMAID_BASE, { fontSize: px }));
+    mermaid.initialize(Object.assign({}, MERMAID_BASE, {
+      fontSize: px,
+      themeVariables: { fontSize: px + 'px' }
+    }));
   }
 }
 function slideFontPx() {
@@ -1202,6 +1207,30 @@ $('zoom-label').addEventListener('click', () => {
   localStorage.setItem('md-marp-zoom', '1');
   applyMarpZoom();
 });
+/* ================= preview pan (Ctrl + right-drag, PowerPoint-style) ================= */
+(function initPreviewPan() {
+  const sc = $('preview-scroll');
+  if (!sc) return;
+  let pan = null;
+  sc.addEventListener('mousedown', (e) => {
+    if (!e.ctrlKey || e.button !== 2) return;
+    e.preventDefault();
+    pan = { x: e.clientX, y: e.clientY, sl: sc.scrollLeft, st: sc.scrollTop };
+    sc.style.cursor = 'grabbing';
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!pan) return;
+    sc.scrollLeft = pan.sl - (e.clientX - pan.x);
+    sc.scrollTop = pan.st - (e.clientY - pan.y);
+  });
+  window.addEventListener('mouseup', () => {
+    if (!pan) return;
+    pan = null;
+    sc.style.cursor = '';
+  });
+  sc.addEventListener('contextmenu', (e) => { if (e.ctrlKey) e.preventDefault(); });
+})();
+
 $('preview-scroll').addEventListener('wheel', (e) => {
   if (!e.ctrlKey) return;
   const doc = activeDoc();
