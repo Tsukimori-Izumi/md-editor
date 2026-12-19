@@ -42,6 +42,7 @@ import { Marp } from '@marp-team/marp-core';
 const MERMAID_BASE = { startOnLoad: false, theme: 'default', securityLevel: 'loose', fontFamily: '"Noto Sans JP","Yu Gothic UI","Yu Gothic",sans-serif' };
 mermaid.initialize(MERMAID_BASE);
 let mermaidFontPx = 0;
+let mermaidOffset = parseInt(localStorage.getItem('md-mermaid-offset') || '0', 10) || 0;
 function syncMermaidFont(px) {
   // diagrams render their text at the surrounding text size:
   // document mode = body font size (fontPx), Marp mode = the slide theme's base size.
@@ -370,8 +371,11 @@ function renderMermaid(el, code, natural) {
 
 function hydrateMermaid(container, blocks, mode) {
   // mode: 'doc' (text = body size) | 'marp' (text = slide base size); both pin natural width
-  if (mode === 'doc') syncMermaidFont(fontPx);
-  else if (mode === 'marp') syncMermaidFont(Math.max(8, slideFontPx() - 2)); // slide standard −2pt (user, 2026-12-19)
+  // plus the user's manual offset from the toolbar control (persisted)
+  if (mode === 'doc' || mode === 'marp') {
+    const base = mode === 'doc' ? fontPx : Math.max(8, slideFontPx() - 2); // marp: slide standard −2pt (user, 2026-12-19)
+    syncMermaidFont(Math.max(6, base + mermaidOffset));
+  }
   container.querySelectorAll('.mermaid-block').forEach((el) => {
     const code = blocks[Number(el.dataset.idx)];
     if (code != null) renderMermaid(el, code, !!mode);
@@ -1207,6 +1211,22 @@ $('zoom-label').addEventListener('click', () => {
   localStorage.setItem('md-marp-zoom', '1');
   applyMarpZoom();
 });
+/* ================= mermaid font size control (toolbar) ================= */
+function updateMmdLabel() {
+  const el = $('mmd-offset');
+  if (el) el.textContent = (mermaidOffset > 0 ? '+' : mermaidOffset < 0 ? '−' : '±') + Math.abs(mermaidOffset) + 'pt';
+}
+function setMermaidOffset(v) {
+  mermaidOffset = Math.max(-10, Math.min(20, v));
+  localStorage.setItem('md-mermaid-offset', String(mermaidOffset));
+  updateMmdLabel();
+  scheduleRender();
+}
+$('btn-mmd-minus').addEventListener('click', () => setMermaidOffset(mermaidOffset - 1));
+$('btn-mmd-plus').addEventListener('click', () => setMermaidOffset(mermaidOffset + 1));
+$('mmd-offset').addEventListener('click', () => setMermaidOffset(0));
+updateMmdLabel();
+
 /* ================= preview pan (Ctrl + right-drag, PowerPoint-style) ================= */
 (function initPreviewPan() {
   const sc = $('preview-scroll');
