@@ -5,7 +5,32 @@ import { EditorView, keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
-import { foldAll, unfoldAll } from '@codemirror/language';
+import { foldAll, unfoldAll, StreamLanguage, LanguageDescription } from '@codemirror/language';
+
+/* ---- mermaid syntax highlighting inside ```mermaid fences (context-aware) ---- */
+const MERMAID_HEADS = /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie|userJourney|journey|gitGraph|mindmap|timeline|quadrantChart|sankey-beta|xychart-beta|block-beta|architecture-beta|swimlane(?:-beta)?|requirementDiagram|C4\w*|kanban|packet-beta|radar-beta|treemap-beta)\b/;
+const MERMAID_WORDS = /^(subgraph|end|direction|click|style|classDef|class|linkStyle|activate|deactivate|participant|actor|note|loop|alt|opt|par|and|else|rect|title|section|dateFormat|axisFormat|TB|TD|BT|RL|LR)\b/;
+const mermaidLang = StreamLanguage.define({
+  name: 'mermaid',
+  token(stream) {
+    if (stream.eatSpace()) return null;
+    if (stream.match('%%')) { stream.skipToEnd(); return 'comment'; }
+    if (stream.match('"')) {
+      let ch;
+      while ((ch = stream.next()) != null) { if (ch === '"') break; }
+      return 'string';
+    }
+    if (stream.sol() && stream.match(MERMAID_HEADS)) return 'keyword';
+    if (stream.match(MERMAID_WORDS)) return 'keyword';
+    if (stream.match(/^(<-->|-->|---|--x|--o|==>|===|-\.->|->>|-->>|->|--)/)) return 'operator';
+    if (stream.match(/^\|[^|]*\|/)) return 'string';
+    if (stream.match(/^\d+(?:\.\d+)?/)) return 'number';
+    if (stream.match(/^[\p{L}\p{N}_-]+(?=\s*[[({"])/u)) return 'variableName';
+    stream.next();
+    return null;
+  }
+});
+const mermaidDesc = LanguageDescription.of({ name: 'mermaid', alias: ['mmd'], support: mermaidLang });
 import { languages } from '@codemirror/language-data';
 import MarkdownIt from 'markdown-it';
 import taskLists from 'markdown-it-task-lists';
@@ -385,7 +410,9 @@ function renderMarp(doc) {
     return '\nMDEXEMERMAID' + i + '\n';
   });
   const { html, css } = marp.render(src);
-  currentDeckCss = css;
+  // Marp themes vertically center slide content; the user wants headings top-left,
+  // so slides start from the top (class-based centering like .lead still wins).
+  currentDeckCss = css + '\nsection{justify-content:flex-start;}';
   // sanitize each section's innerHTML, then rebuild (DOMPurify drops foreignObject contents)
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   parsed.querySelectorAll('section').forEach((sec) => {
@@ -395,7 +422,7 @@ function renderMarp(doc) {
   deckHtml = deckHtml.replace(/<p>\s*MDEXEMERMAID(\d+)\s*<\/p>/g,
     (_m, i) => `<div class="mermaid-block" data-idx="${i}"><div class="mmd-loading">図を描画中...</div></div>`);
   const preview = $('preview');
-  preview.innerHTML = '<style>' + css + '</style>' + deckHtml;
+  preview.innerHTML = '<style>' + currentDeckCss + '</style>' + deckHtml;
   fixupImages(preview, doc);
   hydrateMermaid(preview, blocks, 'marp');
   applyMarpZoom();
@@ -404,11 +431,21 @@ function renderMarp(doc) {
 /* ================= marp zoom (Ctrl+wheel) ================= */
 let marpZoom = parseFloat(localStorage.getItem('md-marp-zoom') || '1') || 1;
 function applyMarpZoom() {
-  const mp = $('preview').querySelector('.marpit');
-  if (mp) mp.style.zoom = String(marpZoom);
   const lbl = $('zoom-label');
   if (lbl) lbl.textContent = Math.round(marpZoom * 100) + '%';
+  const pv = $('preview');
+  if (!pv) return;
+  // CSS zoom on .marpit did not scale the slides: the deck CSS sizes each slide
+  // svg in vw/vh, so size every slide explicitly in px instead (PowerPoint-like).
+  const base = pv.clientWidth;
+  if (!base) return;
+  pv.querySelectorAll('.marpit > svg').forEach((svg) => {
+    svg.style.width = Math.round(base * marpZoom) + 'px';
+    svg.style.height = 'auto';
+    svg.style.maxWidth = 'none';
+  });
 }
+window.addEventListener('resize', () => applyMarpZoom());
 
 // slides must be collected at use time (after async mermaid rendering finished)
 function collectSlides() {
@@ -476,7 +513,7 @@ function createEditor(initialBody) {
       extensions: [
         basicSetup,
         keymap.of([indentWithTab]),
-        markdown({ codeLanguages: languages }),
+        markdown({ codeLanguages: [mermaidDesc, ...languages] }),
         EditorView.lineWrapping,
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
