@@ -24,12 +24,17 @@ $('btn-pdf').addEventListener('click', async () => {
     if (mode === 'marp') {
       const { fm } = parseFrontMatter(doc.body);
       const is43 = fm.size === '4:3';
+      const wMm = 280;
+      const hMm = is43 ? 210 : 157.5;
       const slides = collectSlides();
-      area.innerHTML = '<style>' + state.currentDeckCss + '</style>' + slides.map((s) =>
-        `<div class="print-slide" style="width:280mm;height:${is43 ? '210mm' : '157.5mm'}"><div class="marpit">${s}</div></div>`).join('');
+      // Marp's own @page size (1280x720px) would shrink the slides, so override it
+      const pageCss = `@page{size:${wMm}mm ${hMm}mm;margin:0}`;
+      area.innerHTML = '<style>' + state.currentDeckCss + pageCss + '</style>' + slides.map((s) =>
+        `<div class="print-slide" style="width:${wMm}mm;height:${hMm}mm"><div class="marpit">${s}</div></div>`).join('');
       opts = {
-        landscape: true,
-        pageSize: { width: 280000, height: is43 ? 210000 : 157500 },
+        // printToPDF takes inches; the size is already wide, and landscape:true would swap it
+        landscape: false,
+        pageSize: { width: wMm / 25.4, height: hMm / 25.4 },
         defaultName: (doc.title || 'slides') + '.pdf'
       };
     } else {

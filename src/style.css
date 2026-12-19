@@ -305,4 +305,5 @@ body.printing #print-area { display:block; }
 .print-doc svg { max-width:100%; height:auto; }
 .print-slide { overflow:hidden; page-break-after:always; break-after:page; }
 .print-slide .marpit { width:100%; height:100%; }
-.print-slide svg { width:100%; height:100%; display:block; }
+/* !important: slides carry the inline px width set by the preview zoom */
+.print-slide .marpit > svg { width:100% !important; height:100% !important; display:block; }
