@@ -34,7 +34,8 @@
     "highlight.js": "^11.11.1",
     "markdown-it": "^14.1.0",
     "markdown-it-task-lists": "^2.1.1",
-    "mermaid": "^12.4.1"
+    "mermaid": "^13.0.0",
+    "@codemirror/commands": "^6.11.2"
   },
   "main": "main.js",
   "name": "md-editor-exe",
@@ -42,5 +43,5 @@
     "bundle": "esbuild src/renderer.js --bundle --platform=browser --format=iife --outfile=renderer.bundle.js",
     "dist": "electron-builder --win portable"
   },
-  "version": "1.2.0"
+  "version": "1.3.1"
 }

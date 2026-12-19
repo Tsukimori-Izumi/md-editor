@@ -1,7 +1,8 @@
 import './style.css';
 import 'highlight.js/styles/github.css';
 import { basicSetup } from 'codemirror';
-import { EditorView } from '@codemirror/view';
+import { EditorView, keymap } from '@codemirror/view';
+import { indentWithTab } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { foldAll, unfoldAll } from '@codemirror/language';
@@ -413,6 +414,7 @@ function createEditor(initialBody) {
       doc: initialBody,
       extensions: [
         basicSetup,
+        keymap.of([indentWithTab]),
         markdown({ codeLanguages: languages }),
         EditorView.lineWrapping,
         EditorView.updateListener.of((u) => {
