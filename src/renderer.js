@@ -5,7 +5,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { indentWithTab } from '@codemirror/commands';
 import { EditorState } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
-import { foldAll, unfoldAll, StreamLanguage, LanguageDescription } from '@codemirror/language';
+import { foldAll, unfoldAll, StreamLanguage, LanguageDescription, LanguageSupport } from '@codemirror/language';
 
 /* ---- mermaid syntax highlighting inside ```mermaid fences (context-aware) ---- */
 const MERMAID_HEADS = /^(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram(?:-v2)?|erDiagram|gantt|pie|userJourney|journey|gitGraph|mindmap|timeline|quadrantChart|sankey-beta|xychart-beta|block-beta|architecture-beta|swimlane(?:-beta)?|requirementDiagram|C4\w*|kanban|packet-beta|radar-beta|treemap-beta)\b/;
@@ -30,7 +30,7 @@ const mermaidLang = StreamLanguage.define({
     return null;
   }
 });
-const mermaidDesc = LanguageDescription.of({ name: 'mermaid', alias: ['mmd'], support: mermaidLang });
+const mermaidDesc = LanguageDescription.of({ name: 'mermaid', alias: ['mmd'], support: new LanguageSupport(mermaidLang) });
 import { languages } from '@codemirror/language-data';
 import MarkdownIt from 'markdown-it';
 import taskLists from 'markdown-it-task-lists';
