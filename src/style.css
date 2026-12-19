@@ -168,23 +168,32 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 }
 @media (hover: hover) { .pane-head button:hover { background:#f1efff; color: var(--ink); } }
 #zoom-label { letter-spacing:0; font-variant-numeric: tabular-nums; cursor:pointer; }
-/* dropdown menus (normalized menu bar) */
+/* dropdown menus (normalized menu bar): flat text labels + classic menu panels */
+#toolbar2 { position:relative; z-index:120; gap:2px; }
 .menu { position:relative; display:inline-block; }
+#toolbar2 .menu > .menu-btn {
+  background:transparent; border:none; box-shadow:none; border-radius:7px;
+  padding:6px 13px; font-size:13px; font-weight:600; color: var(--ink);
+}
+@media (hover: hover) { #toolbar2 .menu > .menu-btn:hover { background:#eceaff; } }
+.menu.open > .menu-btn { background:#e2deff; }
 .menu-panel {
-  position:absolute; top:calc(100% + 6px); left:0; z-index:80; min-width:190px;
-  display:none; flex-direction:column; gap:2px; padding:6px;
-  background:#fff; border:1px solid var(--line); border-radius:12px;
-  box-shadow:0 12px 32px rgba(38,38,64,.18);
+  position:absolute; top:calc(100% + 5px); left:0; z-index:80; min-width:216px;
+  display:none; flex-direction:column; gap:1px; padding:5px;
+  background:#fff; border:1px solid rgba(38,38,64,.12); border-radius:10px;
+  box-shadow:0 16px 40px rgba(30,27,75,.22), 0 2px 8px rgba(30,27,75,.10);
 }
 .menu.open .menu-panel { display:flex; }
 #toolbar2 .menu-panel > button {
   display:block; width:100%; text-align:left; background:transparent; border:none;
-  box-shadow:none; border-radius:8px; padding:8px 10px; font-weight:500;
+  box-shadow:none; border-radius:6px; padding:7px 12px; font-size:13px; font-weight:500; color: var(--ink);
 }
 @media (hover: hover) { #toolbar2 .menu-panel > button:hover { background:#f1efff; } }
-#toolbar2 .menu-panel > button.primary { background: var(--accent-grad); color:#fff; text-align:center; font-weight:700; }
-.menu-note { font-size:11px; color: var(--ink-faint); padding:6px 10px 4px; }
-.menu-panel .mmd-ctl { padding:6px 10px; }
+#toolbar2 .menu-panel > button.primary { background:transparent; color: var(--ink); text-align:left; font-weight:700; }
+@media (hover: hover) { #toolbar2 .menu-panel > button.primary:hover { background:#f1efff; } }
+.menu-sep { height:1px; background: var(--line); margin:5px 8px; }
+.menu-note { font-size:11px; color: var(--ink-faint); padding:6px 12px 4px; }
+.menu-panel .mmd-ctl { padding:6px 12px; font-size:13px; }
 /* pdf preview */
 #preview.pdf-view { max-width:none; height:100%; }
 .pdf-frame { width:100%; height:100%; border:0; border-radius:8px; background:#525659; display:block; }
