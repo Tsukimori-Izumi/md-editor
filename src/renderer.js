@@ -14,7 +14,21 @@ import DOMPurify from 'dompurify';
 import mermaid from 'mermaid';
 import { Marp } from '@marp-team/marp-core';
 
-mermaid.initialize({ startOnLoad: false, theme: 'default', securityLevel: 'loose', fontFamily: '"Noto Sans JP","Yu Gothic UI","Yu Gothic",sans-serif' });
+const MERMAID_BASE = { startOnLoad: false, theme: 'default', securityLevel: 'loose', fontFamily: '"Noto Sans JP","Yu Gothic UI","Yu Gothic",sans-serif' };
+mermaid.initialize(MERMAID_BASE);
+let mermaidFontPx = 0;
+function syncMermaidFont(px) {
+  // diagrams render their text at the surrounding text size:
+  // document mode = body font size (fontPx), Marp mode = the slide theme's base size
+  if (px && mermaidFontPx !== px) {
+    mermaidFontPx = px;
+    mermaid.initialize(Object.assign({}, MERMAID_BASE, { fontSize: px }));
+  }
+}
+function slideFontPx() {
+  const m = /section\s*\{[^}]*?font-size:\s*([\d.]+)px/.exec(currentDeckCss || '');
+  return m ? Math.round(parseFloat(m[1])) : 30;
+}
 const marp = new Marp({ html: true });
 
 /* ================= custom marp themes ================= */
@@ -291,13 +305,23 @@ md.renderer.rules.fence = (tokens, idx, options, env, self) => {
 
 /* ================= mermaid ================= */
 let mmdSeq = 0;
-function renderMermaid(el, code) {
+function renderMermaid(el, code, natural) {
   const id = 'mmd-' + (++mmdSeq);
   const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('描画が10秒を超えました')), 10000));
   Promise.race([mermaid.render(id, code), timeout]).then(({ svg }) => {
     el.innerHTML = svg;
     el.dataset.svg = svg;
-    el.querySelector('svg').addEventListener('click', () => openModal(svg));
+    const svgEl = el.querySelector('svg');
+    if (natural && svgEl) {
+      // pin the svg to its natural (viewBox) width so diagram text = body text size
+      const vb = svgEl.viewBox && svgEl.viewBox.baseVal;
+      if (vb && vb.width > 0) {
+        svgEl.style.width = vb.width + 'px';
+        svgEl.style.height = 'auto';
+        svgEl.style.maxWidth = '100%';
+      }
+    }
+    if (svgEl) svgEl.addEventListener('click', () => openModal(svg));
   }).catch((err) => {
     el.innerHTML = '';
     const box = document.createElement('div');
@@ -308,16 +332,19 @@ function renderMermaid(el, code) {
     box.appendChild(pre);
     const btn = document.createElement('button');
     btn.textContent = '再試行';
-    btn.addEventListener('click', () => { el.innerHTML = '<div class="mmd-loading">図を描画中...</div>'; renderMermaid(el, code); });
+    btn.addEventListener('click', () => { el.innerHTML = '<div class="mmd-loading">図を描画中...</div>'; renderMermaid(el, code, natural); });
     box.appendChild(btn);
     el.appendChild(box);
   });
 }
 
-function hydrateMermaid(container, blocks) {
+function hydrateMermaid(container, blocks, mode) {
+  // mode: 'doc' (text = body size) | 'marp' (text = slide base size); both pin natural width
+  if (mode === 'doc') syncMermaidFont(fontPx);
+  else if (mode === 'marp') syncMermaidFont(Math.max(8, slideFontPx() - 2)); // slide standard −2pt (user, 2026-12-19)
   container.querySelectorAll('.mermaid-block').forEach((el) => {
     const code = blocks[Number(el.dataset.idx)];
-    if (code != null) renderMermaid(el, code);
+    if (code != null) renderMermaid(el, code, !!mode);
   });
 }
 
@@ -345,7 +372,7 @@ function renderDocument(doc) {
   const preview = $('preview');
   preview.innerHTML = clean;
   fixupImages(preview, doc);
-  hydrateMermaid(preview, env.mermaidBlocks);
+  hydrateMermaid(preview, env.mermaidBlocks, 'doc');
   currentSlides = [];
   currentDeckCss = '';
 }
@@ -370,7 +397,7 @@ function renderMarp(doc) {
   const preview = $('preview');
   preview.innerHTML = '<style>' + css + '</style>' + deckHtml;
   fixupImages(preview, doc);
-  hydrateMermaid(preview, blocks);
+  hydrateMermaid(preview, blocks, 'marp');
   applyMarpZoom();
 }
 
@@ -1116,6 +1143,7 @@ function applyFontPx() {
   if (cm) cm.style.fontSize = fontPx + 'px';
   const pv = $('preview');
   if (pv) pv.style.fontSize = fontPx + 'px';
+  scheduleRender();
 }
 window.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey && e.shiftKey)) return;
