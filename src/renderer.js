@@ -439,11 +439,26 @@ function renderMarp(doc) {
 
 /* ================= marp zoom (Ctrl+wheel) ================= */
 let marpZoom = parseFloat(localStorage.getItem('md-marp-zoom') || '1') || 1;
+let docZoom = parseFloat(localStorage.getItem('md-doc-zoom') || '1') || 1;
+function previewMode() {
+  const d = activeDoc();
+  if (!d || d.kind === 'pdf') return null;
+  return effectiveMode(d);
+}
 function applyMarpZoom() {
+  const mode = previewMode();
+  const z = mode === 'marp' ? marpZoom : mode === 'document' ? docZoom : 1;
   const lbl = $('zoom-label');
-  if (lbl) lbl.textContent = Math.round(marpZoom * 100) + '%';
+  if (lbl) lbl.textContent = Math.round(z * 100) + '%';
   const pv = $('preview');
   if (!pv) return;
+  if (mode === 'document') {
+    // plain HTML content scales fine with CSS zoom (unlike the Marp deck)
+    pv.style.zoom = String(docZoom);
+    return;
+  }
+  pv.style.zoom = '';
+  if (mode !== 'marp') return;
   // CSS zoom on .marpit did not scale the slides: the deck CSS sizes each slide
   // svg in vw/vh, so size every slide explicitly in px instead (PowerPoint-like).
   const base = pv.clientWidth;
@@ -491,7 +506,7 @@ function render() {
   $('preview').classList.remove('pdf-view');
   const mode = effectiveMode(doc);
   $('preview-pane').dataset.mode = mode;
-  $('zoom-label').style.visibility = mode === 'marp' ? 'visible' : 'hidden';
+  $('zoom-label').style.visibility = 'visible';
   $('effective-mode').textContent = '表示中: ' + (mode === 'marp' ? 'Marp' : '文書') +
     (doc.mode_override === 'auto' ? '（自動）' : '（手動）');
   $('marp-opts').classList.toggle('hidden', mode !== 'marp');
@@ -506,6 +521,7 @@ function render() {
   } else {
     renderDocument(doc);
   }
+  applyMarpZoom();
   updateStats();
 }
 
@@ -1255,8 +1271,13 @@ window.addEventListener('keydown', (e) => {
 $('btn-fold-all').addEventListener('click', () => { if (editor) foldAll(editor); });
 $('btn-unfold-all').addEventListener('click', () => { if (editor) unfoldAll(editor); });
 $('zoom-label').addEventListener('click', () => {
-  marpZoom = 1;
-  localStorage.setItem('md-marp-zoom', '1');
+  if (previewMode() === 'document') {
+    docZoom = 1;
+    localStorage.setItem('md-doc-zoom', '1');
+  } else {
+    marpZoom = 1;
+    localStorage.setItem('md-marp-zoom', '1');
+  }
   applyMarpZoom();
 });
 /* ================= dropdown menus (normalized menu bar) ================= */
@@ -1326,11 +1347,17 @@ updateMmdLabel();
 
 $('preview-scroll').addEventListener('wheel', (e) => {
   if (!e.ctrlKey) return;
-  const doc = activeDoc();
-  if (!doc || effectiveMode(doc) !== 'marp') return;
+  const mode = previewMode();
+  if (mode !== 'marp' && mode !== 'document') return;
   e.preventDefault();
-  marpZoom = Math.min(3, Math.max(0.4, marpZoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
-  localStorage.setItem('md-marp-zoom', String(marpZoom));
+  const f = e.deltaY < 0 ? 1.1 : 1 / 1.1;
+  if (mode === 'marp') {
+    marpZoom = Math.min(3, Math.max(0.4, marpZoom * f));
+    localStorage.setItem('md-marp-zoom', String(marpZoom));
+  } else {
+    docZoom = Math.min(3, Math.max(0.4, docZoom * f));
+    localStorage.setItem('md-doc-zoom', String(docZoom));
+  }
   applyMarpZoom();
 }, { passive: false });
 
