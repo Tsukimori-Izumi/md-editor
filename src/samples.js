@@ -1,13 +1,13 @@
 /* Sample documents */
 
-export const SAMPLE_DOC = `# MDエディタへようこそ
+export const SAMPLE_DOC = `# Merumentへようこそ
 
 これは **文書サンプル** です。左で編集すると、右にすぐプレビューが出ます。
 
 ## できること
 
 - [x] Markdown（表・タスクリスト・コード）
-- [x] Mermaid v12 の図
+- [x] Mermaid v13 の図
 - [x] Marp スライド（フロントマターに \`marp: true\`）
 - [ ] PDF出力も試してみる
 
@@ -16,7 +16,7 @@ export const SAMPLE_DOC = `# MDエディタへようこそ
 | 項目 | 内容 |
 |---|---|
 | エディタ | CodeMirror 6 |
-| 図 | Mermaid 12 |
+| 図 | Mermaid 13 |
 | スライド | Marp Core |
 
 ## コードの例

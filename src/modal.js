@@ -8,7 +8,11 @@ export function openModal(svg) {
   $('modal-body').innerHTML = svg;
   $('modal').classList.remove('hidden');
 }
-$('modal-close').addEventListener('click', () => $('modal').classList.add('hidden'));
+$('modal-close').addEventListener('click', () => {
+  $('modal').classList.add('hidden');
+  $('modal-body').innerHTML = '';
+  modalSvg = '';
+});
 $('modal-svg').addEventListener('click', async () => {
   await window.api.saveFile({
     defaultName: 'figure.svg',
@@ -34,7 +38,7 @@ $('modal-png').addEventListener('click', async () => {
   const buf = new Uint8Array(await pngBlob.arrayBuffer());
   await window.api.saveFile({
     defaultName: 'figure.png',
-    content: Array.from(buf),
+    content: buf,
     binary: true,
     filters: [{ name: 'PNG', extensions: ['png'] }]
   });

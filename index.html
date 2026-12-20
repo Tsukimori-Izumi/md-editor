@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<title>MDエディタ</title>
-<link rel="stylesheet" href="renderer.bundle.css">
+<title>Merument</title>
+<link rel="stylesheet" href="renderer/renderer.css">
 <style>
   html, body { margin:0; padding:0; height:100%; font-family:"Noto Sans JP","Segoe UI","Yu Gothic UI","Yu Gothic",sans-serif; }
 </style>
@@ -11,16 +11,16 @@
 <body>
 <div id="app">
   <header id="topbar">
-    <span class="app-title">MDエディタ</span>
+    <button id="btn-sidebar" aria-controls="sidebar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg></button>
     <nav id="menubar" aria-label="メニュー">
       <span class="menu" data-menu>
-        <button class="menu-btn">ファイル</button>
+        <button class="menu-btn" aria-haspopup="true" aria-expanded="false">ファイル</button>
         <span class="menu-panel">
-          <button id="sample-blank">新規文書</button>
+          <button id="sample-blank">新規文書<kbd>Ctrl+N</kbd></button>
           <button id="sample-doc">文書サンプルから作成</button>
           <button id="sample-marp">Marpサンプルから作成</button>
           <span class="menu-sep"></span>
-          <button id="btn-import">.md取込</button>
+          <button id="btn-import">.md取込<kbd>Ctrl+O</kbd></button>
           <button id="btn-export-md">.md保存</button>
           <button id="btn-export-html">HTML出力</button>
           <span class="menu-sep"></span>
@@ -29,8 +29,9 @@
         </span>
       </span>
       <span class="menu" data-menu>
-        <button class="menu-btn">編集</button>
+        <button class="menu-btn" aria-haspopup="true" aria-expanded="false">編集</button>
         <span class="menu-panel">
+          <button id="btn-find">文書内を検索<kbd>Ctrl+F</kbd></button>
           <button id="btn-copy">本文コピー</button>
           <span class="menu-sep"></span>
           <button id="btn-fold-all">全て折り畳み</button>
@@ -38,15 +39,22 @@
         </span>
       </span>
       <span class="menu" data-menu>
-        <button class="menu-btn">表示</button>
+        <button class="menu-btn" aria-haspopup="true" aria-expanded="false">表示</button>
         <span class="menu-panel">
-          <button id="btn-focus">集中して書く</button>
+          <button id="btn-focus">集中して書く<kbd>F11</kbd></button>
           <span class="menu-sep"></span>
           <span class="menu-row">形式
             <span class="seg" id="mode-seg">
               <button data-mode="auto">自動</button>
               <button data-mode="document">文書</button>
               <button data-mode="marp">Marp</button>
+            </span>
+          </span>
+          <span class="menu-row">文字の大きさ
+            <span class="seg">
+              <button id="btn-font-minus" title="文字を小さく（Ctrl+Shift+,）" aria-label="文字を小さく">−</button>
+              <span id="font-size"></span>
+              <button id="btn-font-plus" title="文字を大きく（Ctrl+Shift+.）" aria-label="文字を大きく">＋</button>
             </span>
           </span>
           <span class="menu-row mmd-ctl">Mermaid文字
@@ -57,8 +65,12 @@
             </span>
           </span>
           <label class="menu-row chk">スクロール同期 <input type="checkbox" id="chk-sync" checked></label>
-          <span class="menu-sep"></span>
-          <span class="menu-note" id="lib-versions"></span>
+        </span>
+      </span>
+      <span class="menu" data-menu>
+        <button class="menu-btn" aria-haspopup="true" aria-expanded="false">ヘルプ</button>
+        <span class="menu-panel">
+          <button id="btn-about">バージョン情報</button>
         </span>
       </span>
     </nav>
@@ -79,8 +91,9 @@
       <div id="vault-bar">
         <span id="vault-name" title="">Vault未設定</span>
         <button id="btn-vault" title="Vaultフォルダを変更">変更</button>
-        <button id="btn-new" title="新規文書" aria-label="新規文書">＋</button>
+        <button id="btn-new" title="新規文書（Ctrl+N）" aria-label="新規文書">＋</button>
       </div>
+      <button id="btn-search" title="文書・本文・操作を探す（Ctrl+P）"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>検索<kbd>Ctrl+P</kbd></button>
       <div id="doc-list"></div>
       <div class="side-section">見出し</div>
       <div id="outline"></div>
@@ -90,7 +103,9 @@
       <div id="tabbar"></div>
       <div id="panes">
         <div id="editor-pane">
+          <div id="format-bar" role="toolbar" aria-label="書式"></div>
           <div id="editor"></div>
+          <input type="file" id="image-input" class="hidden" accept="image/*" multiple>
         </div>
         <div id="splitter" title="ドラッグで幅を変えられます"></div>
         <div id="preview-pane">
@@ -159,6 +174,37 @@
   </div>
 </div>
 
+<dialog id="palette" aria-label="検索">
+  <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="文書名・本文・操作を検索" placeholder="文書名・本文・操作を検索" autocomplete="off" spellcheck="false">
+  <div id="palette-list" role="listbox" aria-label="検索結果"></div>
+  <p id="palette-none" class="hidden">見つかりません</p>
+</dialog>
+
+<dialog id="about" aria-labelledby="about-name">
+  <svg class="logo" viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112"/><path d="M96 364V232C96 180 128 150 168 150C210 150 238 182 238 232V364M238 232C238 182 268 150 310 150C352 150 380 182 380 232V304C380 346 402 366 436 356"/></svg>
+  <h2 id="about-name">Merument<span>メルメント</span></h2>
+  <p>文書・スライド・図をひとつで書けるMarkdownエディタ</p>
+  <p id="about-version"></p>
+  <dl id="about-parts"></dl>
+  <div class="about-btns">
+    <button id="about-copy" class="action">情報をコピー</button>
+    <button id="about-close" class="action primary" autofocus>閉じる</button>
+  </div>
+</dialog>
+
+<dialog id="calendar" aria-label="カレンダーから日付を入れる">
+  <div class="cal-head">
+    <button data-months="-12" title="前の年" aria-label="前の年">«</button>
+    <button data-months="-1" title="前の月" aria-label="前の月">‹</button>
+    <span id="cal-title" aria-live="polite"></span>
+    <button data-months="1" title="次の月" aria-label="次の月">›</button>
+    <button data-months="12" title="次の年" aria-label="次の年">»</button>
+  </div>
+  <div class="cal-week" aria-hidden="true"><span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span></div>
+  <div id="cal-days"></div>
+  <button id="cal-today">今日</button>
+</dialog>
+
 <div id="toast" class="hidden"></div>
 
 <div id="choice" class="hidden">
@@ -178,6 +224,6 @@
 
 <div id="print-area"></div>
 
-<script src="renderer.bundle.js"></script>
+<script type="module" src="renderer/renderer.js"></script>
 </body>
 </html>

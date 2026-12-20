@@ -4,14 +4,25 @@ import { hydrateMermaid } from './diagrams.js';
 import { $ } from './dom.js';
 import { updateStats } from './editor.js';
 import { effectiveMode, parseFrontMatter } from './front-matter.js';
-import { fixupImages, md } from './markdown.js';
-import { THEME_NAMES, marp } from './marp-themes.js';
+import { fixupImages, loadHighlighter, md, needsHighlighter } from './markdown.js';
+import { THEME_NAMES, loadMarp, marp } from './marp-themes.js';
 import { toFileUrl } from './paths.js';
 import { attachPdfView } from './pdf-find.js';
 import { activeDoc, state } from './state.js';
 import { applyMarpZoom } from './zoom.js';
 
 let renderTimer = null;
+let renderSeq = 0; // a render that had to wait for a library is dropped once a newer one starts
+let rendered = Promise.resolve();
+
+// resolves when the preview shows the latest render (diagrams: see waitForMermaid)
+export async function waitForPreview() {
+  let current;
+  do {
+    current = rendered;
+    await current.catch(() => {});
+  } while (current !== rendered);
+}
 
 /* ================= render: document ================= */
 function renderDocument(doc) {
@@ -72,11 +83,14 @@ function renderPdf(doc) {
 function setMarpControls(isMarp) {
   $('marp-opts').classList.toggle('hidden', !isMarp);
   $('btn-present').classList.toggle('hidden', !isMarp);
+  $('fmt-slide').classList.toggle('hidden', !isMarp);
   // one main action at a time: presenting for slides, PDF for documents
   $('btn-pdf').classList.toggle('primary', !isMarp);
 }
 
 export function render() {
+  const seq = ++renderSeq;
+  rendered = Promise.resolve();
   const doc = activeDoc();
   if (!doc || doc.kind !== 'pdf') attachPdfView(null);
   if (!doc) { $('preview').innerHTML = ''; $('preview').classList.remove('pdf-view'); return; }
@@ -102,12 +116,23 @@ export function render() {
     const { fm } = parseFrontMatter(doc.body);
     $('sel-theme').value = THEME_NAMES.includes(fm.theme) ? fm.theme : 'default';
     $('sel-size').value = fm.size === '4:3' ? '4:3' : '16:9';
-    renderMarp(doc);
-  } else {
-    renderDocument(doc);
   }
-  applyMarpZoom();
   updateStats();
+  const paint = () => {
+    if (seq !== renderSeq) return;
+    if (mode === 'marp') renderMarp(doc);
+    else renderDocument(doc);
+    applyMarpZoom();
+  };
+  let loading = null;
+  if (mode === 'marp') { if (!marp) loading = loadMarp(); }
+  else if (needsHighlighter(doc.body)) loading = loadHighlighter();
+  if (!loading) { paint(); return; }
+  $('preview').innerHTML = '';
+  rendered = loading.then(paint, (err) => {
+    console.error(err);
+    if (seq === renderSeq) $('preview').textContent = 'プレビューに必要な部品を読み込めませんでした。アプリを起動し直してください。';
+  });
 }
 
 export function scheduleRender() {

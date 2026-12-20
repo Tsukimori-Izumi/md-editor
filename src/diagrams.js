@@ -1,20 +1,30 @@
 /* Mermaid rendering and diagram font size control */
 import DOMPurify from 'dompurify';
-import mermaid from 'mermaid';
 import { $ } from './dom.js';
 import { openModal } from './modal.js';
 import { scheduleRender } from './preview.js';
-import { state } from './state.js';
+import { previewFontPx, state } from './state.js';
 
 const MERMAID_BASE = { startOnLoad: false, theme: 'default', securityLevel: 'loose', fontFamily: '"Noto Sans JP","Yu Gothic UI","Yu Gothic",sans-serif' };
-mermaid.initialize(MERMAID_BASE);
+
+// Mermaid is large: load it when the first diagram appears, not at startup
+let mermaidLoad = null;
+function loadMermaid() {
+  if (!mermaidLoad) {
+    mermaidLoad = import('mermaid').then(({ default: mermaid }) => { mermaid.initialize(MERMAID_BASE); return mermaid; });
+    mermaidLoad.catch(() => { mermaidLoad = null; }); // let 再試行 load it again
+  }
+  return mermaidLoad;
+}
+let wantedFontPx = 0;
 let mermaidFontPx = 0;
 
-function syncMermaidFont(px) {
+function syncMermaidFont(mermaid) {
   // diagrams render their text at the surrounding text size:
-  // document mode = body font size (fontPx), Marp mode = the slide theme's base size.
+  // document mode = preview font size, Marp mode = the slide theme's base size.
   // Mermaid 13 needs BOTH fontSize and themeVariables.fontSize, or some diagram
   // types keep the default size (found via the Space build, 2026-12-19).
+  const px = wantedFontPx;
   if (px && mermaidFontPx !== px) {
     mermaidFontPx = px;
     mermaid.initialize(Object.assign({}, MERMAID_BASE, {
@@ -31,10 +41,16 @@ function slideFontPx() {
 let mmdSeq = 0;
 function renderMermaid(el, code, natural) {
   const id = 'mmd-' + (++mmdSeq);
-  const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('描画が10秒を超えました')), 10000));
-  Promise.race([mermaid.render(id, code), timeout]).then(({ svg }) => {
+  let timer = null;
+  loadMermaid().then((mermaid) => {
+    if (!el.isConnected) return null; // replaced by a newer render while loading
+    syncMermaidFont(mermaid);
+    const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('描画が10秒を超えました')), 10000); });
+    return Promise.race([mermaid.render(id, code), timeout]);
+  }).then((result) => {
+    if (!result) return;
+    const { svg } = result;
     el.innerHTML = svg;
-    el.dataset.svg = svg;
     const svgEl = el.querySelector('svg');
     if (natural && svgEl) {
       // pin the svg to its natural (viewBox) width so diagram text = body text size
@@ -59,15 +75,15 @@ function renderMermaid(el, code, natural) {
     btn.addEventListener('click', () => { el.innerHTML = '<div class="mmd-loading">図を描画中...</div>'; renderMermaid(el, code, natural); });
     box.appendChild(btn);
     el.appendChild(box);
-  });
+  }).finally(() => clearTimeout(timer));
 }
 
 export function hydrateMermaid(container, blocks, mode) {
   // mode: 'doc' (text = body size) | 'marp' (text = slide base size); both pin natural width
   // plus the user's manual offset from the toolbar control (persisted)
   if (mode === 'doc' || mode === 'marp') {
-    const base = mode === 'doc' ? state.fontPx : Math.max(8, slideFontPx() - 2); // marp: slide standard −2pt (user, 2026-12-19)
-    syncMermaidFont(Math.max(6, base + state.mermaidOffset));
+    const base = mode === 'doc' ? previewFontPx() : Math.max(8, slideFontPx() - 2); // marp: slide standard −2pt (user, 2026-12-19)
+    wantedFontPx = Math.max(6, base + state.mermaidOffset);
   }
   container.querySelectorAll('.mermaid-block').forEach((el) => {
     const code = blocks[Number(el.dataset.idx)];

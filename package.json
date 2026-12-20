@@ -5,20 +5,27 @@
       "main.js",
       "preload.js",
       "index.html",
-      "renderer.bundle.js",
-      "renderer.bundle.css",
+      "renderer/**/*",
       "package.json"
     ],
     "portable": {
-      "artifactName": "MDEditor-portable.exe"
+      "artifactName": "Merument-portable.exe",
+      "useZip": true
     },
-    "productName": "MDEditor",
+    "productName": "Merument",
     "win": {
-      "target": "portable"
-    }
+      "target": "portable",
+      "icon": "build/icon.ico"
+    },
+    "electronLanguages": [
+      "ja",
+      "en-US"
+    ],
+    "compression": "maximum",
+    "afterPack": "./after-pack.cjs"
   },
   "dependencies": {},
-  "description": "MD Editor (Markdown / Marp / Mermaid) desktop app",
+  "description": "Merument: Markdown / Marp / Mermaid editor",
   "devDependencies": {
     "@codemirror/lang-markdown": "^6.5.0",
     "@codemirror/language-data": "^6.5.2",
@@ -41,8 +48,9 @@
   "main": "main.js",
   "name": "md-editor-exe",
   "scripts": {
-    "bundle": "esbuild src/renderer.js --bundle --platform=browser --format=iife --outfile=renderer.bundle.js",
+    "bundle": "node bundle.cjs",
     "dist": "electron-builder --win portable"
   },
-  "version": "2.10.0"
+  "version": "2.17.0",
+  "release": 37
 }

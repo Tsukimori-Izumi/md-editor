@@ -29,7 +29,7 @@ export function refreshOutline() {
     return;
   }
   outlineItems.forEach((it) => {
-    const el = document.createElement('div');
+    const el = document.createElement('button');
     el.className = 'ol-item';
     el.style.paddingLeft = (9 + (it.level - 1) * 13) + 'px';
     el.textContent = it.text;

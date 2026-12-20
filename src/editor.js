@@ -7,14 +7,22 @@ import { EditorState } from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 import { basicSetup } from 'codemirror';
 import { $ } from './dom.js';
+import { updateFormatBar } from './format.js';
 import { effectiveMode, parseFrontMatter } from './front-matter.js';
 import { editorHighlight } from './editor-theme.js';
+import { slashMenu } from './insert-menu.js';
 import { mermaidDesc } from './mermaid-lang.js';
 import { scheduleOutline, updateOutlineCurrent } from './outline.js';
 import { scheduleRender } from './preview.js';
-import { activeDoc, state } from './state.js';
+import { activeDoc, previewFontPx, state } from './state.js';
 import { scheduleSave } from './storage.js';
 import { showToast } from './ui.js';
+
+const SEARCH_JA = EditorState.phrases.of({
+  Find: '検索', Replace: '置換後の文字', next: '次へ', previous: '前へ', all: 'すべて選択',
+  'match case': '大文字と小文字を区別', regexp: '正規表現', 'by word': '単語単位',
+  replace: '置換', 'replace all': 'すべて置換', close: '閉じる'
+});
 
 export function createEditor(initialBody) {
   if (state.editor) state.editor.destroy();
@@ -25,12 +33,14 @@ export function createEditor(initialBody) {
         basicSetup,
         editorHighlight,
         keymap.of([indentWithTab]),
+        SEARCH_JA,
+        slashMenu,
         markdown({ codeLanguages: [mermaidDesc, ...languages] }),
         EditorView.lineWrapping,
         EditorView.updateListener.of((u) => {
           if (u.docChanged) {
             const doc = activeDoc();
-            if (doc) {
+            if (doc && doc.kind !== 'pdf') { // a PDF must never take over the hidden editor's text
               doc.body = u.state.doc.toString();
               doc.updated_at = Date.now();
               scheduleRender();
@@ -38,6 +48,7 @@ export function createEditor(initialBody) {
               scheduleOutline();
             }
           }
+          if (u.docChanged || u.selectionSet) updateFormatBar();
           if (u.selectionSet) {
             updateStats();
             updateOutlineCurrent();
@@ -49,6 +60,7 @@ export function createEditor(initialBody) {
     parent: $('editor')
   });
   applyFontPx();
+  updateFormatBar();
   state.editor.scrollDOM.addEventListener('scroll', () => {
     if (!$('chk-sync').checked) return;
     const doc = activeDoc();
@@ -97,18 +109,24 @@ function applyFontPx() {
   const cm = document.querySelector('#editor .cm-editor');
   if (cm) cm.style.fontSize = state.fontPx + 'px';
   const pv = $('preview');
-  if (pv) pv.style.fontSize = state.fontPx + 'px';
-  scheduleRender();
+  if (pv) pv.style.fontSize = previewFontPx() + 'px';
+  $('font-size').textContent = state.fontPx + 'px';
 }
+function setFontPx(px) {
+  state.fontPx = Math.min(26, Math.max(10, px));
+  localStorage.setItem('md-font-px', String(state.fontPx));
+  applyFontPx();
+  scheduleRender(); // diagrams follow the text size
+}
+$('btn-font-minus').addEventListener('click', () => setFontPx(state.fontPx - 1));
+$('btn-font-plus').addEventListener('click', () => setFontPx(state.fontPx + 1));
 window.addEventListener('keydown', (e) => {
   if (!(e.ctrlKey && e.shiftKey)) return;
   const dec = e.key === '<' || e.key === ',' || e.code === 'Comma';
   const inc = e.key === '>' || e.key === '.' || e.code === 'Period';
   if (!dec && !inc) return;
   e.preventDefault();
-  state.fontPx = Math.min(26, Math.max(10, state.fontPx + (inc ? 1 : -1)));
-  localStorage.setItem('md-font-px', String(state.fontPx));
-  applyFontPx();
+  setFontPx(state.fontPx + (inc ? 1 : -1));
   showToast('文字サイズ ' + state.fontPx + 'px');
 });
 

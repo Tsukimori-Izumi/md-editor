@@ -1,5 +1,6 @@
 /* File import, drag & drop, pasted images */
 import { $ } from './dom.js';
+import { setImagePicker } from './format.js';
 import { baseTitle, dirOf, isInVault, sanitizeBase } from './paths.js';
 import { activeDoc, state } from './state.js';
 import { scheduleSave } from './storage.js';
@@ -44,10 +45,11 @@ window.addEventListener('drop', async (e) => {
 async function insertImageFile(file) {
   const doc = activeDoc();
   if (!doc || !state.editor) return;
+  if (doc.kind === 'pdf') { showToast('画像は、編集できる文書に挿入できます'); return; }
   const buf = new Uint8Array(await file.arrayBuffer());
   let ext = ((file.name || '').match(/\.(\w+)$/) || [])[1] || (file.type.split('/')[1] || 'png');
   ext = ext.toLowerCase().replace('jpeg', 'jpg');
-  const res = await window.api.saveImage({ docPath: doc.file_path || null, ext, bytes: Array.from(buf) });
+  const res = await window.api.saveImage({ docPath: doc.file_path || null, ext, bytes: buf });
   let insert;
   if (res.rel) {
     insert = '![](' + res.rel + ')';
@@ -56,11 +58,17 @@ async function insertImageFile(file) {
     (doc.temp_images = doc.temp_images || []).push({ abs: res.abs, name: res.name, url: res.url });
     scheduleSave();
   }
+  if (activeDoc() !== doc) return; // another document was opened while saving
   const sel = state.editor.state.selection.main;
   state.editor.dispatch({ changes: { from: sel.from, to: sel.to, insert }, selection: { anchor: sel.from + insert.length } });
   state.editor.focus();
   showToast('画像を挿入しました');
 }
+// 画像 button: same path as pasting, starting from a file dialog
+const picker = $('image-input');
+setImagePicker(() => { picker.value = ''; picker.click(); });
+picker.addEventListener('change', async () => { for (const f of [...picker.files]) await insertImageFile(f); });
+
 document.addEventListener('paste', (e) => {
   const img = Array.from((e.clipboardData || {}).files || []).find((f) => /^image\//.test(f.type));
   if (img) { e.preventDefault(); insertImageFile(img); }

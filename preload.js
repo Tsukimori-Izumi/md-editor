@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('api', {
+  versions: { Electron: process.versions.electron, Chromium: process.versions.chrome },
   loadDocs: () => ipcRenderer.invoke('docs:load'),
   saveDocs: (data) => ipcRenderer.invoke('docs:save', data),
   saveFile: (opts) => ipcRenderer.invoke('file:save', opts),
@@ -19,6 +20,10 @@ contextBridge.exposeInMainWorld('api', {
   createFile: (opts) => ipcRenderer.invoke('file:create', opts),
   trashFile: (opts) => ipcRenderer.invoke('file:trash', opts),
   openExternal: (opts) => ipcRenderer.invoke('file:openExternal', opts),
+  showFileMenu: (opts) => ipcRenderer.invoke('file:menu', opts),
+  showEditorMenu: (opts) => ipcRenderer.invoke('editor:menu', opts),
+  openMermaidDocs: () => ipcRenderer.invoke('docs:mermaid'),
+  onEditorMenu: (cb) => ipcRenderer.on('editor:menu', (_e, id) => cb(id)),
   renameFile: (opts) => ipcRenderer.invoke('file:rename', opts),
   setPdfFindMode: (opts) => ipcRenderer.invoke('pdf:findMode', opts),
   onPdfKey: (cb) => ipcRenderer.on('pdf:key', (_e, data) => cb(data)),

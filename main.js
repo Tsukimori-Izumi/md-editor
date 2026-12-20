@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, webContents } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, webContents, Menu } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -12,7 +12,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1440,
     height: 900,
-    title: 'MDエディタ',
+    title: 'Merument',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -49,11 +49,12 @@ function setupPdfGuest(guest) {
     if (input.type !== 'keyDown') return;
     let key = null;
     if (input.control && !input.shift && !input.alt && input.key.toLowerCase() === 'f') key = 'find';
+    else if (input.control && !input.shift && !input.alt && input.key.toLowerCase() === 'p') key = 'palette';
     else if (input.key === 'F3') key = 'next';
     else if (input.key === 'Escape') key = 'close';
     if (!key) return;
     if (key !== 'close') e.preventDefault();
-    if (key === 'find' && win) win.webContents.focus();
+    if ((key === 'find' || key === 'palette') && win) win.webContents.focus();
     if (win) win.webContents.send('pdf:key', { key, shift: input.shift });
   });
 }
@@ -243,13 +244,14 @@ function scanDir(dir) {
     } else if (MD_EXTS.includes(path.extname(ent.name).toLowerCase())) {
       let body = '';
       let mtime = 0;
+      let unloaded = true;
       try {
         const st = fs.statSync(p);
         mtime = st.mtimeMs;
-        if (st.size <= 5 * 1024 * 1024) body = fs.readFileSync(p, 'utf8');
-      } catch (e) { /* unreadable file: list it with an empty body */ }
-      knownContent.set(p, body);
-      out.push({ type: 'file', name: ent.name, path: p, body, mtime });
+        if (st.size <= 5 * 1024 * 1024) { body = fs.readFileSync(p, 'utf8'); unloaded = false; }
+      } catch (e) { /* unreadable file: stays unloaded */ }
+      if (!unloaded) knownContent.set(p, body);
+      out.push({ type: 'file', name: ent.name, path: p, body, mtime, unloaded }); // unloaded: read when opened
     } else if (path.extname(ent.name).toLowerCase() === '.pdf') {
       let mtime = 0;
       try { mtime = fs.statSync(p).mtimeMs; } catch (e) { /* ignore */ }
@@ -283,6 +285,23 @@ ipcMain.handle('file:trash', async (_e, opts) => {
 });
 ipcMain.handle('file:openExternal', async (_e, opts) => {
   await shell.openPath(opts.path);
+  return true;
+});
+ipcMain.handle('file:menu', async (_e, opts) => {
+  const click = () => (opts.isRoot ? shell.openPath(opts.path) : shell.showItemInFolder(opts.path));
+  Menu.buildFromTemplate([{ label: 'エクスプローラーで表示', click }]).popup({ window: win, x: opts.x, y: opts.y });
+  return true;
+});
+// items: { id, label, hint } or null for a line; the choice goes back as its id (src/insert-menu.js)
+ipcMain.handle('editor:menu', async (_e, opts) => {
+  Menu.buildFromTemplate(opts.items.map((it) => (it ? {
+    label: it.label, accelerator: it.hint, registerAccelerator: false,
+    click: () => { if (win) win.webContents.send('editor:menu', it.id); }
+  } : { type: 'separator' }))).popup({ window: win, x: opts.x, y: opts.y });
+  return true;
+});
+ipcMain.handle('docs:mermaid', async () => {
+  await shell.openExternal('https://mermaid.js.org/intro/');
   return true;
 });
 ipcMain.handle('file:rename', async (_e, opts) => {

@@ -1,7 +1,4 @@
 /* Marp instance and custom slide themes */
-import { Marp } from '@marp-team/marp-core';
-
-export const marp = new Marp({ html: true });
 
 /* ================= custom marp themes ================= */
 const THEME_FONT = '"Noto Sans JP","Yu Gothic UI","Yu Gothic",sans-serif';
@@ -50,5 +47,19 @@ pre { background:#eff6ea; }
 blockquote { color:#55704f; border-left-color:#8fbc7a; }
 section::after { color:#93ad8b; }`
 };
-Object.values(CUSTOM_THEMES).forEach((css) => { try { marp.themeSet.add(css); } catch (e) { /* theme rejected: built-ins still work */ } });
+
+// Marp Core (with its math engines) is large: load it when the first deck is shown
+export let marp = null;
+let marpLoad = null;
+export function loadMarp() {
+  if (!marpLoad) {
+    marpLoad = import('@marp-team/marp-core').then(({ default: { Marp } }) => { // CommonJS package
+      const m = new Marp({ html: true });
+      Object.values(CUSTOM_THEMES).forEach((css) => { try { m.themeSet.add(css); } catch (e) { /* theme rejected: built-ins still work */ } });
+      marp = m;
+    });
+    marpLoad.catch(() => { marpLoad = null; });
+  }
+  return marpLoad;
+}
 export const THEME_NAMES = ['default', 'gaia', 'uncover'].concat(Object.keys(CUSTOM_THEMES));

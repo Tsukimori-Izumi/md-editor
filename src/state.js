@@ -14,7 +14,10 @@ export const state = {
   mermaidOffset: parseInt(localStorage.getItem('md-mermaid-offset') || '0', 10) || 0,
   marpZoom: parseFloat(localStorage.getItem('md-marp-zoom') || '1') || 1,
   docZoom: parseFloat(localStorage.getItem('md-doc-zoom') || '1') || 1,
-  fontPx: parseInt(localStorage.getItem('md-font-px') || '14', 10) || 14,
+  fontPx: parseInt(localStorage.getItem('md-font-px') || '15', 10) || 15, // editor text
 };
+
+// the preview is read as finished text, so it is set slightly larger than the source
+export const previewFontPx = () => state.fontPx + 1;
 
 export const activeDoc = () => state.docs.find((d) => d.id === state.activeId) || null;

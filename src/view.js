@@ -13,7 +13,7 @@ function relayout() {
   if (state.editor) state.editor.requestMeasure();
 }
 
-function setView(view) {
+export function setView(view) {
   $('panes').dataset.view = view;
   viewButtons.forEach((b) => {
     b.classList.toggle('on', b.dataset.view === view);
@@ -23,6 +23,17 @@ function setView(view) {
   relayout();
 }
 viewButtons.forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+
+function setSidebar(shown) {
+  const btn = $('btn-sidebar');
+  document.body.classList.toggle('no-sidebar', !shown);
+  btn.title = shown ? 'ファイル一覧を隠す' : 'ファイル一覧を表示';
+  btn.setAttribute('aria-label', 'ファイル一覧');
+  btn.setAttribute('aria-expanded', String(shown));
+  localStorage.setItem('md-sidebar', shown ? '1' : '0');
+  relayout();
+}
+$('btn-sidebar').addEventListener('click', () => setSidebar(document.body.classList.contains('no-sidebar')));
 
 function setFocusMode(on) {
   document.body.classList.toggle('focus', on);
@@ -38,8 +49,10 @@ $('btn-focus-exit').addEventListener('click', () => setFocusMode(false));
 document.addEventListener('keydown', (e) => {
   // Esc that cancels IME input or closes the editor's search panel must not leave focus mode
   if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return;
+  if (document.querySelector('dialog[open]')) return; // Esc closes the dialog only
   if (document.body.classList.contains('focus')) setFocusMode(false);
 });
 
+setSidebar(localStorage.getItem('md-sidebar') !== '0');
 const savedView = localStorage.getItem('md-view');
 setView(VIEWS.includes(savedView) ? savedView : 'split');

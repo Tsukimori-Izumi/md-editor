@@ -71,23 +71,47 @@ $('sample-blank').addEventListener('click', () => newDoc('無題', ''));
 
 /* ================= dropdown menus (normalized menu bar) ================= */
 function closeMenus() {
-  document.querySelectorAll('[data-menu].open').forEach((m) => m.classList.remove('open'));
+  const open = document.querySelectorAll('[data-menu].open');
+  open.forEach((m) => {
+    m.classList.remove('open');
+    m.querySelector('.menu-btn').setAttribute('aria-expanded', 'false');
+  });
+  return open.length > 0;
 }
+const menuItems = (menu) => [...menu.querySelectorAll('.menu-panel :is(button, input)')];
 document.querySelectorAll('[data-menu]').forEach((menu) => {
   const btn = menu.querySelector('.menu-btn');
-  if (btn) btn.addEventListener('click', (e) => {
-    e.stopPropagation();
+  btn.addEventListener('click', (e) => {
     const was = menu.classList.contains('open');
     closeMenus();
-    if (!was) menu.classList.add('open');
+    if (was) return;
+    menu.classList.add('open');
+    btn.setAttribute('aria-expanded', 'true');
+    if (e.detail === 0) menuItems(menu)[0].focus(); // opened from the keyboard
   });
-  menu.querySelectorAll('.menu-panel > button').forEach((b) =>
+  menu.querySelectorAll('.menu-panel > button, #table-grid button').forEach((b) =>
     b.addEventListener('click', () => closeMenus()));
+  menu.addEventListener('keydown', (e) => {
+    const grid = e.target.closest('#table-grid');
+    const step = (grid ? { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -6, ArrowDown: 6 } : { ArrowUp: -1, ArrowDown: 1 })[e.key];
+    if (!step || !menu.classList.contains('open')) return;
+    e.preventDefault();
+    const items = menuItems(menu);
+    const next = items.indexOf(document.activeElement) + step;
+    if (grid) items[next]?.focus();
+    else items[(next + items.length) % items.length].focus();
+  });
 });
 document.addEventListener('click', (e) => {
   if (!e.target.closest('[data-menu]')) closeMenus();
 });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const menu = document.activeElement.closest('[data-menu].open');
+  if (!closeMenus()) return;
+  e.preventDefault();
+  if (menu) menu.querySelector('.menu-btn').focus();
+});
 
 $('btn-open-external').addEventListener('click', () => {
   const doc = activeDoc();

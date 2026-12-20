@@ -17,9 +17,13 @@ import './external-changes.js';
 import './present.js';
 import './export.js';
 import './import.js';
-import './toolbar.js';
+import './format.js';
+import './toolbar.js'; // before view.js: Esc closes an open menu first
 import './splitter.js';
 import './view.js';
+import './palette.js';
+import './shortcuts.js';
+import './about.js';
 
 async function startVault() {
   $('vault-name').textContent = state.vaultPath.split(/[\\/]/).filter(Boolean).pop() || state.vaultPath;
@@ -58,7 +62,6 @@ $('btn-vault').addEventListener('click', async () => {
 });
 
 (async function init() {
-  $('lib-versions').textContent = 'Mermaid 13.x / Marp Core 4.x / CodeMirror 6';
   const saved = await window.api.loadDocs();
   if (saved && Array.isArray(saved.docs)) state.pendingLegacy = saved.docs.length ? saved.docs : null;
   if (saved && saved.vault) {

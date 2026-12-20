@@ -1,14 +1,27 @@
 /* markdown-it setup and preview image path fixup */
-import hljs from 'highlight.js';
 import MarkdownIt from 'markdown-it';
 import taskLists from 'markdown-it-task-lists';
+
+// highlight.js is loaded with the first document that has a fenced code language
+let hljs = null;
+let hljsLoad = null;
+export function needsHighlighter(body) {
+  return !hljs && /(```|~~~)[ \t]*(?!mermaid\b)[\w+#-]/.test(body);
+}
+export function loadHighlighter() {
+  if (!hljsLoad) {
+    hljsLoad = import('highlight.js').then((m) => { hljs = m.default; });
+    hljsLoad.catch(() => { hljsLoad = null; });
+  }
+  return hljsLoad;
+}
 
 /* ================= markdown-it ================= */
 export const md = new MarkdownIt({
   html: true,
   linkify: true,
   highlight(str, lang) {
-    if (lang && hljs.getLanguage(lang)) {
+    if (lang && hljs && hljs.getLanguage(lang)) {
       try { return '<pre><code class="hljs">' + hljs.highlight(str, { language: lang }).value + '</code></pre>'; }
       catch (e) { /* fallthrough */ }
     }

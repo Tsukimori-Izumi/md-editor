@@ -21,7 +21,7 @@ export function scheduleSave() {
 }
 export async function flushSaves() {
   for (const d of state.docs) {
-    if (d.file_path && d.body !== d.savedBody) {
+    if (d.file_path && d.kind !== 'pdf' && d.body !== d.savedBody) {
       await window.api.writeFile({ path: d.file_path, content: d.body });
       d.savedBody = d.body;
     }

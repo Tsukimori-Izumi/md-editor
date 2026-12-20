@@ -1,7 +1,7 @@
 /* Fullscreen presentation */
 import { waitForMermaid } from './diagrams.js';
 import { $ } from './dom.js';
-import { collectSlides } from './preview.js';
+import { collectSlides, waitForPreview } from './preview.js';
 import { state } from './state.js';
 
 let presentIdx = 0;
@@ -18,6 +18,7 @@ function showPresent(i) {
   $('present-count').textContent = (presentIdx + 1) + ' / ' + state.currentSlides.length;
 }
 $('btn-present').addEventListener('click', async () => {
+  await waitForPreview();
   await waitForMermaid($('preview'));
   state.currentSlides = collectSlides();
   if (!state.currentSlides.length) return;
@@ -28,6 +29,8 @@ $('btn-present').addEventListener('click', async () => {
 function exitPresent() {
   closeOverview();
   $('present').classList.add('hidden');
+  $('present-stage').innerHTML = '';
+  state.currentSlides = [];
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
 
@@ -50,6 +53,7 @@ function openOverview() {
 }
 function closeOverview() {
   $('present-overview').classList.add('hidden');
+  $('present-overview').innerHTML = '';
   $('present-stage').classList.remove('hidden');
 }
 function overviewOpen() { return !$('present-overview').classList.contains('hidden'); }

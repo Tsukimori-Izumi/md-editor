@@ -36,7 +36,7 @@ async function search(forward = true) {
   view.findInPage(text, { findNext: isNew, forward });
 }
 
-function openFind() {
+export function openFind() {
   const doc = activeDoc();
   if (!doc || doc.kind !== 'pdf' || !view) return;
   bar.classList.remove('hidden');

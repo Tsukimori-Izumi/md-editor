@@ -3,8 +3,8 @@ import DOMPurify from 'dompurify';
 import { waitForMermaid } from './diagrams.js';
 import { $ } from './dom.js';
 import { effectiveMode, parseFrontMatter } from './front-matter.js';
-import { collectSlides } from './preview.js';
-import { activeDoc, state } from './state.js';
+import { collectSlides, waitForPreview } from './preview.js';
+import { activeDoc, previewFontPx, state } from './state.js';
 import { setSaveStatus, showToast } from './ui.js';
 
 $('btn-pdf').addEventListener('click', async () => {
@@ -16,6 +16,7 @@ $('btn-pdf').addEventListener('click', async () => {
   const origLabel = btn.textContent;
   btn.textContent = '生成中...';
   try {
+    await waitForPreview();
     await waitForMermaid($('preview'));
     const mode = effectiveMode(doc);
     const area = $('print-area');
@@ -41,6 +42,11 @@ $('btn-pdf').addEventListener('click', async () => {
       const div = document.createElement('div');
       div.className = 'print-doc';
       div.innerHTML = $('preview').innerHTML;
+      // diagrams are drawn at the preview's text size; print them at the PDF's (14px)
+      div.querySelectorAll('.mermaid-block svg').forEach((svg) => {
+        const w = parseFloat(svg.style.width);
+        if (w) svg.style.width = (w * 14 / previewFontPx()) + 'px';
+      });
       area.appendChild(div);
       opts = { landscape: false, pageSize: 'A4', defaultName: (doc.title || 'document') + '.pdf' };
     }
@@ -72,6 +78,7 @@ $('btn-export-md').addEventListener('click', async () => {
 $('btn-export-html').addEventListener('click', async () => {
   const d = activeDoc();
   if (!d) return;
+  await waitForPreview();
   await waitForMermaid($('preview'));
   let cssText = '';
   document.querySelectorAll('style').forEach((s) => { cssText += s.textContent + '\n'; });
