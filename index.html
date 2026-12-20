@@ -10,77 +10,29 @@
 </head>
 <body>
 <div id="app">
-  <aside id="sidebar">
-    <div class="side-head">
-      <span class="app-title">MDエディタ</span>
-      <button id="btn-new" title="新規文書">＋</button>
-    </div>
-    <div id="vault-bar">
-      <span id="vault-name" title="">Vault未設定</span>
-      <button id="btn-vault" title="Vaultフォルダを変更">変更</button>
-    </div>
-    <div id="doc-list"></div>
-    <div class="side-section">見出し</div>
-    <div id="outline"></div>
-    <div class="side-section">サンプル（新規で開く）</div>
-    <div class="sample-btns">
-      <button id="sample-doc">文書サンプル</button>
-      <button id="sample-marp">Marpサンプル</button>
-      <button id="sample-blank">白紙</button>
-    </div>
-    <div class="side-foot" id="lib-versions"></div>
-  </aside>
-
-  <main id="main">
-    <div id="toolbar">
-      <span class="group">
-        <input id="doc-title" type="text" placeholder="タイトル">
-        <button id="btn-dup">複製</button>
-        <button id="btn-del">削除</button>
-      </span>
-      <span class="group">
-        <div class="seg" id="mode-seg">
-          <span id="seg-pill"></span>
-          <button data-mode="auto">自動</button>
-          <button data-mode="document">文書</button>
-          <button data-mode="marp">Marp</button>
-        </div>
-        <span id="effective-mode" class="eff-mode"></span>
-      </span>
-      <span id="marp-opts" class="hidden">
-        <label>テーマ <select id="sel-theme">
-          <option value="default">default</option>
-          <option value="gaia">gaia</option>
-          <option value="uncover">uncover</option>
-          <option value="report">レポート（仕事用）</option>
-          <option value="midnight">ミッドナイト</option>
-          <option value="sakura">さくら</option>
-          <option value="forest">フォレスト</option>
-        </select></label>
-        <label>サイズ <select id="sel-size">
-          <option value="16:9">16:9</option>
-          <option value="4:3">4:3</option>
-        </select></label>
-        <button id="btn-present">プレゼン</button>
-      </span>
-      <label class="chk"><input type="checkbox" id="chk-sync" checked> スクロール同期</label>
-      <span class="flex"></span>
-      <span id="save-status" class="save-status">保存済み</span>
-      <span id="doc-stats" class="doc-stats"></span>
-    </div>
-    <div id="toolbar2">
+  <header id="topbar">
+    <span class="app-title">MDエディタ</span>
+    <nav id="menubar" aria-label="メニュー">
       <span class="menu" data-menu>
         <button class="menu-btn">ファイル</button>
         <span class="menu-panel">
+          <button id="sample-blank">新規文書</button>
+          <button id="sample-doc">文書サンプルから作成</button>
+          <button id="sample-marp">Marpサンプルから作成</button>
+          <span class="menu-sep"></span>
           <button id="btn-import">.md取込</button>
           <button id="btn-export-md">.md保存</button>
+          <button id="btn-export-html">HTML出力</button>
           <span class="menu-sep"></span>
-          <button id="btn-copy">本文コピー</button>
+          <button id="btn-dup">複製</button>
+          <button id="btn-del" class="danger">削除（ゴミ箱へ）</button>
         </span>
       </span>
       <span class="menu" data-menu>
         <button class="menu-btn">編集</button>
         <span class="menu-panel">
+          <button id="btn-copy">本文コピー</button>
+          <span class="menu-sep"></span>
           <button id="btn-fold-all">全て折り畳み</button>
           <button id="btn-unfold-all">全て展開</button>
         </span>
@@ -88,37 +40,98 @@
       <span class="menu" data-menu>
         <button class="menu-btn">表示</button>
         <span class="menu-panel">
-          <span class="mmd-ctl">Mermaid文字
-            <button id="btn-mmd-minus" title="図の文字を小さく">−</button>
-            <span id="mmd-offset" title="クリックで±0に戻す">±0pt</span>
-            <button id="btn-mmd-plus" title="図の文字を大きく">＋</button>
+          <button id="btn-focus">集中して書く</button>
+          <span class="menu-sep"></span>
+          <span class="menu-row">形式
+            <span class="seg" id="mode-seg">
+              <button data-mode="auto">自動</button>
+              <button data-mode="document">文書</button>
+              <button data-mode="marp">Marp</button>
+            </span>
           </span>
+          <span class="menu-row mmd-ctl">Mermaid文字
+            <span class="seg">
+              <button id="btn-mmd-minus" title="図の文字を小さく">−</button>
+              <span id="mmd-offset" title="クリックで±0に戻す">±0pt</span>
+              <button id="btn-mmd-plus" title="図の文字を大きく">＋</button>
+            </span>
+          </span>
+          <label class="menu-row chk">スクロール同期 <input type="checkbox" id="chk-sync" checked></label>
+          <span class="menu-sep"></span>
+          <span class="menu-note" id="lib-versions"></span>
         </span>
       </span>
-      <span class="menu" data-menu>
-        <button class="menu-btn">出力</button>
-        <span class="menu-panel">
-          <button id="btn-pdf" class="primary">PDF出力</button>
-          <button id="btn-export-html">HTML出力</button>
-          <span class="menu-note">PDF: 文書=A4縦／スライド=横1枚1ページ</span>
-        </span>
-      </span>
+    </nav>
+    <input id="doc-title" type="text" placeholder="タイトル" aria-label="文書名" title="クリックして文書名を変更">
+    <div class="seg" id="view-seg" role="group" aria-label="画面の並び">
+      <button data-view="edit" title="編集のみ">編集</button>
+      <button data-view="split" title="左右に並べる">並べる</button>
+      <button data-view="preview" title="プレビューのみ">プレビュー</button>
     </div>
-    <div id="tabbar"></div>
-    <div id="panes">
-      <div id="editor-pane">
-        <div class="pane-head"><span>MARKDOWN</span></div>
-        <div id="editor"></div>
+    <button id="btn-pdf" class="action primary" title="文書=A4縦／スライド=横1枚1ページ">PDFに出力</button>
+    <button id="btn-present" class="action primary hidden">プレゼンを始める</button>
+  </header>
+
+  <div id="focus-bar"><button id="btn-focus-exit" title="Escでも戻れます">← 通常の画面に戻る</button></div>
+
+  <div id="body">
+    <aside id="sidebar">
+      <div id="vault-bar">
+        <span id="vault-name" title="">Vault未設定</span>
+        <button id="btn-vault" title="Vaultフォルダを変更">変更</button>
+        <button id="btn-new" title="新規文書" aria-label="新規文書">＋</button>
       </div>
-      <div id="splitter" title="ドラッグで幅を変えられます"></div>
-      <div id="preview-pane">
-        <div class="pane-head"><span>プレビュー</span><span class="flex"></span><button id="btn-open-external" class="hidden">外部で開く</button><span id="zoom-label" title="Marp表示の拡大率。Ctrl+ホイールで変更、クリックで100%に戻す"></span></div>
-        <div id="preview-scroll">
-          <div id="preview"></div>
+      <div id="doc-list"></div>
+      <div class="side-section">見出し</div>
+      <div id="outline"></div>
+    </aside>
+
+    <main id="main">
+      <div id="tabbar"></div>
+      <div id="panes">
+        <div id="editor-pane">
+          <div id="editor"></div>
+        </div>
+        <div id="splitter" title="ドラッグで幅を変えられます"></div>
+        <div id="preview-pane">
+          <div id="marp-opts" class="pane-tools hidden">
+            <label>テーマ <select id="sel-theme">
+              <option value="default">default</option>
+              <option value="gaia">gaia</option>
+              <option value="uncover">uncover</option>
+              <option value="report">レポート（仕事用）</option>
+              <option value="midnight">ミッドナイト</option>
+              <option value="sakura">さくら</option>
+              <option value="forest">フォレスト</option>
+              </select></label>
+            <label>サイズ <select id="sel-size">
+              <option value="16:9">16:9</option>
+              <option value="4:3">4:3</option>
+              </select></label>
+          </div>
+          <button id="btn-open-external" class="hidden">外部で開く</button>
+          <div id="pdf-find" class="hidden" role="search">
+            <input id="pdf-find-input" type="text" placeholder="PDF内を検索" aria-label="PDF内を検索" spellcheck="false">
+            <span id="pdf-find-count" aria-live="polite"></span>
+            <button id="pdf-find-prev" title="前へ（Shift+Enter）" aria-label="前へ">↑</button>
+            <button id="pdf-find-next" title="次へ（Enter）" aria-label="次へ">↓</button>
+            <button id="pdf-find-close" title="閉じる（Esc）" aria-label="検索を閉じる">✕</button>
+          </div>
+          <div id="preview-scroll">
+            <div id="preview"></div>
+          </div>
         </div>
       </div>
-    </div>
-  </main>
+    </main>
+  </div>
+
+  <footer id="statusbar">
+    <span id="save-status" class="save-status">保存済み</span>
+    <span id="effective-mode"></span>
+    <span class="flex"></span>
+    <span id="doc-stats"></span>
+    <button id="zoom-label" title="プレビューの拡大率。Ctrl+ホイールで変更、クリックで100%に戻す"></button>
+  </footer>
 </div>
 
 <div id="present" class="hidden">
@@ -145,7 +158,6 @@
 </div>
 
 <div id="toast" class="hidden"></div>
-<div id="undo-bar" class="hidden"><span id="undo-msg"></span><button id="undo-btn">元に戻す</button></div>
 
 <div id="choice" class="hidden">
   <div id="choice-box">

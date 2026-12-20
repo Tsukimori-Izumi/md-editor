@@ -20,5 +20,7 @@ contextBridge.exposeInMainWorld('api', {
   trashFile: (opts) => ipcRenderer.invoke('file:trash', opts),
   openExternal: (opts) => ipcRenderer.invoke('file:openExternal', opts),
   renameFile: (opts) => ipcRenderer.invoke('file:rename', opts),
+  setPdfFindMode: (opts) => ipcRenderer.invoke('pdf:findMode', opts),
+  onPdfKey: (cb) => ipcRenderer.on('pdf:key', (_e, data) => cb(data)),
   onVaultChanged: (cb) => ipcRenderer.on('vault:changed', (_e, data) => cb(data))
 });

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, webContents } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -17,14 +17,68 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: false,
+      webviewTag: true // PDF viewer only, see will-attach-webview below
     }
   });
   win.setMenuBarVisibility(false);
   // Ctrl+wheel / pinch must reach the page (Marp preview zoom), not Chromium's page zoom
   try { win.webContents.setVisualZoomLevelLimits(1, 1); } catch (e) { /* older runtime */ }
+  win.webContents.on('will-attach-webview', (e, prefs, params) => {
+    delete prefs.preload;
+    prefs.nodeIntegration = false;
+    prefs.contextIsolation = true;
+    prefs.sandbox = true;
+    if (!/^file:\/\/\/[^?#]+\.pdf$/i.test(params.src)) e.preventDefault();
+  });
+  win.webContents.on('did-attach-webview', (_e, guest) => setupPdfGuest(guest));
   win.loadFile('index.html');
 }
+
+// ---- PDF viewer (webview) ----
+function setupPdfGuest(guest) {
+  const openLink = (url) => { if (/^(https?|mailto):/i.test(url)) shell.openExternal(url); };
+  guest.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
+  guest.on('will-navigate', (e) => {
+    if (e.url.split('#')[0] === guest.getURL().split('#')[0]) return;
+    e.preventDefault();
+    openLink(e.url);
+  });
+  // keys pressed inside the PDF never reach the app page: forward the search keys
+  guest.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    let key = null;
+    if (input.control && !input.shift && !input.alt && input.key.toLowerCase() === 'f') key = 'find';
+    else if (input.key === 'F3') key = 'next';
+    else if (input.key === 'Escape') key = 'close';
+    if (!key) return;
+    if (key !== 'close') e.preventDefault();
+    if (key === 'find' && win) win.webContents.focus();
+    if (win) win.webContents.send('pdf:key', { key, shift: input.shift });
+  });
+}
+
+// While searching, make the viewer's own text (title, page numbers, outline)
+// inert: find-in-page skips inert content, so only the PDF body is matched.
+function pdfFindModeScript(on) {
+  return `(() => {
+    const sheet = window.__findSheet || (window.__findSheet = new CSSStyleSheet());
+    sheet.replaceSync(${on} ? '#title, #divider, #pagelength, #pageNumber { interactivity: inert; }' : '');
+    const walk = (root) => {
+      if (!root.adoptedStyleSheets.includes(sheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+      root.querySelectorAll('*').forEach((n) => { if (n.shadowRoot) walk(n.shadowRoot); });
+    };
+    walk(document);
+  })()`;
+}
+ipcMain.handle('pdf:findMode', async (_e, opts) => {
+  const guest = webContents.fromId(opts.id);
+  if (!guest || guest.getType() !== 'webview') return false;
+  const viewer = guest.mainFrame.framesInSubtree.find((f) => f.url.startsWith('chrome-extension://'));
+  if (!viewer) return false;
+  try { await viewer.executeJavaScript(pdfFindModeScript(!!opts.on)); } catch (e) { return false; }
+  return true;
+});
 
 app.whenReady().then(createWindow);
 app.on('window-all-closed', () => app.quit());

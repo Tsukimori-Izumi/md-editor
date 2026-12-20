@@ -25,6 +25,7 @@
     "@codemirror/search": "^6.5.0",
     "@codemirror/state": "^6.0.0",
     "@codemirror/view": "^6.0.0",
+    "@lezer/highlight": "^1.2.0",
     "@marp-team/marp-core": "^4.0.0",
     "codemirror": "^6.0.2",
     "dompurify": "^3.2.0",
@@ -43,5 +44,5 @@
     "bundle": "esbuild src/renderer.js --bundle --platform=browser --format=iife --outfile=renderer.bundle.js",
     "dist": "electron-builder --win portable"
   },
-  "version": "2.7.2"
+  "version": "2.9.0"
 }
