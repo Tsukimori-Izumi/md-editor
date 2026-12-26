@@ -1,7 +1,6 @@
 node_modules/
 dist/
-renderer/
-renderer.bundle.*
-backup-*/
+renderer.bundle.js
+renderer.bundle.css
 *.log
 *.exe

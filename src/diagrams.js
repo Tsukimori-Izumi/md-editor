@@ -29,7 +29,10 @@ function syncMermaidFont(mermaid) {
     mermaidFontPx = px;
     mermaid.initialize(Object.assign({}, MERMAID_BASE, {
       fontSize: px,
-      themeVariables: { fontSize: px + 'px' }
+      themeVariables: { fontSize: px + 'px' },
+      // gantt ignores the global fontSize: it has its own (default 11),
+      // so drive it from the same control or gantt text never changes
+      gantt: { fontSize: px }
     }));
   }
 }

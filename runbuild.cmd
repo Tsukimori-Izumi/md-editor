@@ -14,5 +14,5 @@ call npm run bundle >> %LOG% 2>&1
 echo BUNDLE_EXIT=%ERRORLEVEL% >> %LOG%
 call npx electron-builder --win portable >> %LOG% 2>&1
 echo BUILDER_EXIT=%ERRORLEVEL% >> %LOG%
-dir dist\Merument-portable.exe >> %LOG% 2>&1
+dir dist\MDEditor-portable.exe >> %LOG% 2>&1
 echo BUILD_END %DATE% %TIME% >> %LOG%

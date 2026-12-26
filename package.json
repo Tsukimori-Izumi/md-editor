@@ -51,6 +51,6 @@
     "bundle": "node bundle.cjs",
     "dist": "electron-builder --win portable"
   },
-  "version": "2.17.0",
+  "version": "2.18.0",
   "release": 37
 }
